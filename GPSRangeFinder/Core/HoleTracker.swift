@@ -33,7 +33,7 @@ public struct HoleTracker: Sendable {
         let current = course.holes[idx]
         let next = course.holes[idx + 1]
 
-        guard let tee = next.tee, Geo.distance(player, tee) <= teeRadius else { reset(); return nil }
+        guard next.allTees.contains(where: { Geo.distance(player, $0) <= teeRadius }) else { reset(); return nil }
         if let g = current.green {
             if Polygon.contains(g.outline, player) || Geo.distance(player, g.center) <= greenExclusion { reset(); return nil }
         } else if let gc = current.greenCenter, Geo.distance(player, gc) <= greenExclusion {
@@ -55,7 +55,7 @@ public struct HoleTracker: Sendable {
         let fallback = course.holes.first?.number ?? 1
         guard let player else { return fallback }
         // On a tee? Use it.
-        let tees = course.holes.compactMap { h in h.tee.map { (h.number, Geo.distance(player, $0)) } }
+        let tees = course.holes.flatMap { h in h.allTees.map { (h.number, Geo.distance(player, $0)) } }
         if let onTee = tees.filter({ $0.1 <= 60 }).min(by: { $0.1 < $1.1 }) { return onTee.0 }
         // Out on a hole? Use the hole whose line is closest (within 80 m).
         let proj = LocalProjection(origin: player)

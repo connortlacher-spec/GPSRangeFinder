@@ -66,6 +66,9 @@ struct RoundView: View {
         Button { Task {
             do { try await app.refreshCourseData() } catch { refreshError = error.localizedDescription }
         } } label: { Label("Refresh Course Map", systemImage: "arrow.clockwise") }
+        if app.currentHole?.green != nil {
+            Button { app.clearGreen() } label: { Label("Change This Hole's Green", systemImage: "flag.slash") }
+        }
         Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
         Divider()
         Button(role: .destructive) { confirmEnd = true } label: { Label("End Round", systemImage: "flag.checkered") }

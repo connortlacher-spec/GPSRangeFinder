@@ -6,6 +6,7 @@ struct CourseListView: View {
 
     @State private var nearby: [CourseSummary] = []
     @State private var recent: [CourseSummary] = []
+    @State private var bundled: [CourseSummary] = []
     @State private var searchText = ""
     @State private var searchResults: [CourseSummary]?
     @State private var isLoading = false
@@ -34,9 +35,19 @@ struct CourseListView: View {
                         ForEach(searchResults) { row($0) }
                     }
                 } else {
-                    if !recent.isEmpty {
+                    if !bundled.isEmpty {
                         Section {
-                            ForEach(recent.prefix(5)) { row($0, offline: true) }
+                            ForEach(bundled) { row($0, offline: true) }
+                        } header: {
+                            Text("Trial Courses")
+                        } footer: {
+                            Text("Built into the app — no download or signal needed.")
+                        }
+                    }
+                    let recentOnly = recent.filter { r in !bundled.contains { $0.id == r.id } }
+                    if !recentOnly.isEmpty {
+                        Section {
+                            ForEach(recentOnly.prefix(5)) { row($0, offline: true) }
                         } header: {
                             Text("Recent")
                         } footer: {
@@ -76,6 +87,7 @@ struct CourseListView: View {
         }
         .task {
             recent = await app.courses.recentCourses()
+            bundled = await app.courses.bundledCourses()
             if nearby.isEmpty { nearby = await app.courses.cachedNearby() }
             app.location.requestOneShot()
         }
@@ -201,7 +213,7 @@ struct CourseListView: View {
         guard query.count >= 3 else { searchResults = nil; return }
         let origin = app.location.point ?? nearby.first?.center ?? recent.first?.center
         // Local matches are instant (and work offline); network results replace them when they arrive.
-        let local = (recent + nearby).filter { $0.name.localizedCaseInsensitiveContains(query) }
+        let local = (bundled + recent + nearby).filter { $0.name.localizedCaseInsensitiveContains(query) }
         searchResults = Array(Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }).values)
         guard let origin else { return }
         searchTask = Task {
@@ -276,7 +288,7 @@ struct CoursePreviewSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .task { await load() }
     }
 
@@ -285,7 +297,13 @@ struct CoursePreviewSheet: View {
             HStack(spacing: 0) {
                 stat("\(c.holes.count)", "Holes")
                 stat(c.totalPar > 0 ? "\(c.totalPar)" : "—", "Par")
-                stat("\(c.holes.filter { $0.green != nil }.count)", "Greens mapped")
+                stat("\(c.mappedHoleCount)", "Holes mapped")
+            }
+            if let note = c.note {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             let start = HoleTracker.initialHole(player: app.location.point, course: c)
             Label("Starting on hole \(start)", systemImage: "figure.golf")

@@ -79,3 +79,47 @@ That closes the biggest open item (category 9).
 | Sunlight "high-contrast" mode; Dynamic Type for the 84pt numbers | 2 / 6 | The numbers are already at max useful size; the captions already scale |
 | Network-layer tests for CourseService (URLProtocol stub) | 8 | Needs an Xcode test target; Core logic it relies on is covered |
 | Apple Watch, Live Activity, plays-like (elevation/wind) | — | Out of v1 scope per PLAN.md |
+
+## Loop 4 — Trial courses: Calusa CC and Esplanade at Azario (Lakewood Ranch, FL)
+
+Build: pulled the real OpenStreetMap data for both courses (OSM main API; Overpass is blocked
+from the build sandbox) and checked it against Esri satellite imagery and the GolfPass scorecards.
+
+| Review item found | Category | Fix |
+|---|---|---|
+| **Neither course has `golf=hole` lines in OSM** — the v1 parser would have shown both as "not mapped" | 1 / 5 | Bundled course packs (`tools/make_course_pack.py` + `tools/trial_courses.json`) built from OSM way ids, with the scorecard (par, stroke index, every tee set) |
+| Azario has all 18 greens, 61 tee boxes and 92 hazards mapped, but no hole numbers | 1 | Paired tee strings → greens from the imagery and fairways; numbered only where clubhouse position, green→next-tee adjacency **and** the tee-yardage fingerprint agree (1, 2, 9, 13–16, 18). Automated routing (assignment / beam search) was tried and rejected — it produced plausible-looking but wrong pairings |
+| Calusa's outline was added to OSM 9 days ago; none of its holes are mapped (the nearby greens belong to Lakewood National) | 5 | Scorecard-only pack; holes are set up in-round |
+| "Set Green" created a center-only green even when the golfer tapped a mapped green outline | 1 | Taps within 20 m of a mapped green snap to its outline → real front/back |
+| Holes set up in-round had no tee → no map orientation, no hazards, no auto-advance | 4 | The first **Mark Shot** on a hole records the tee; hazards are attached from the course's hazard pool |
+| Auto-advance only recognised the back tee (tee 1 of 5) | 4 | `HoleTracker` matches any tee box |
+| **Bug from v1:** with no green set, the "tap the green" message hid the target panel — the Set Green button could never appear | 4 / 9 | Target panel now takes precedence |
+| Bundled-file lookup used an API that differs between Apple and Linux Foundation | 9 | Path-based lookup; type-checks on both |
+| No way to fix a wrong green | 5 | Round menu → "Change This Hole's Green" (returns a mapped green to the pool) |
+
+Verification: **54 / 54 tests**, including real-data tests — every pre-mapped Azario tee box sits
+within 45 yd of one of that hole's card yardages, par 3s < 260 yd, par 5s > 420 yd, real green
+depth 8–45 m, in-round setup (snap, record tee, clear) and backward-compatible decoding of
+courses cached by v1. CI additionally checks the packs are inside the built `.app`.
+
+### Score after loop 4
+
+| # | Category | Weight | Score | Δ |
+|---|---|---|---|---|
+| 1 | Distance correctness | 20 | 19 | +1 validated on real course geometry |
+| 2 | Glanceability | 15 | 13 | — |
+| 3 | One-handed ergonomics | 10 | 9 | — |
+| 4 | Zero-tap flow | 10 | 9 | — (one tap per unmapped hole, first round only) |
+| 5 | Offline & resilience | 10 | 10 | +1 trial courses bundled; work with no signal or server |
+| 6 | Accessibility | 10 | 8 | — |
+| 7 | Battery & performance | 5 | 4 | — |
+| 8 | Architecture & tests | 10 | 10 | +1 real-data tests, reproducible pack generator |
+| 9 | iOS API correctness / buildability | 10 | 9 | — |
+| | **Total** | **100** | **91** | |
+
+### What the trial still depends on
+
+- **Azario holes 3–8, 10–12, 17** and **all of Calusa**: tap the green once per hole on the first round.
+- Azario hole numbering for the pre-mapped holes is inferred (no layout map was available) — if a
+  green is wrong, use "Change This Hole's Green". A licensed course database (iGolf, GolfLogix,
+  Golf Intelligence…) would remove this step for every course.

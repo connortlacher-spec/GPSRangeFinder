@@ -33,5 +33,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | tee build.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: Trial course packs are bundled in the app
+        run: |
+          APP=$(find build -name GPSRangeFinder.app -type d | head -1)
+          echo "App: $APP"
+          ls -la "$APP"/coursepack-*.json
+          test -f "$APP/coursepack-esplanade-at-azario.json"
+          test -f "$APP/coursepack-calusa-country-club.json"
       - name: Core tests on macOS
         run: swift test

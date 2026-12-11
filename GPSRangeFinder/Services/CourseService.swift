@@ -49,6 +49,13 @@ actor CourseService {
     /// Cached copy first (instant, offline-safe); downloads only if there isn't one or `refresh` is set.
     func course(for summary: CourseSummary, refresh: Bool = false) async throws -> Course {
         if !refresh, let cached = cachedCourse(id: summary.id) { return cached }
+        // Bundled courses come from the app, not the network (their holes are curated).
+        if let pack = bundledPack(id: summary.id) {
+            var course = pack.makeCourse()
+            if let old = cachedCourse(id: summary.id) { course.adoptHoleSetup(from: old) }
+            try? saveCourse(course)
+            return course
+        }
         let data = try await run(OSM.courseFeaturesQuery(for: summary))
         var course: Course
         do {
@@ -92,6 +99,21 @@ actor CourseService {
         }
         throw sawNetworkError ? ServiceError.offline : ServiceError.serverBusy
     }
+
+    // MARK: Bundled course packs
+
+    private lazy var packs: [CoursePack] = {
+        Bundle.main.paths(forResourcesOfType: "json", inDirectory: nil)
+            .map { URL(fileURLWithPath: $0) }
+            .filter { $0.lastPathComponent.hasPrefix("coursepack-") }
+            .compactMap { try? JSONDecoder().decode(CoursePack.self, from: Data(contentsOf: $0)) }
+            .sorted { $0.name < $1.name }
+    }()
+
+    /// Courses that ship with the app (trial courses). Always available offline.
+    func bundledCourses() -> [CourseSummary] { packs.map(\.summary) }
+
+    func bundledPack(id: String) -> CoursePack? { packs.first { $0.id == id } }
 
     // MARK: Offline cache
 

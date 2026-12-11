@@ -29,7 +29,8 @@ golf course to try it out.
 | Hazard carry | Shown in the card when relevant; **Hazards** lists every bunker/water ahead |
 | Measure a drive | **Mark Shot** before you hit, walk to the ball, tap **Ball Here** |
 | Change hole | Automatic when you reach the next tee. Or swipe the card, or use ‹ › |
-| Course has no green mapped | Tap the middle of the green on the map → **Set Green** (saved on device) |
+| Hole has no green yet | Tap the green on the map → **Set as Green**. Mapped greens are outlined, and a tap snaps to the real outline (saved on device) |
+| Wrong green | Round menu (•••) → **Change This Hole's Green** |
 | Course not mapped at all | **Play with Tap-to-Measure** — measure anything on the satellite map |
 | Score | **Score** button: big +/− (first tap enters par) |
 
@@ -58,4 +59,14 @@ CI (`.github/workflows/ci.yml`) runs the tests on Linux and builds the iOS app w
 Course geometry (holes, greens, bunkers, water) comes from
 [OpenStreetMap](https://www.openstreetmap.org/) via the Overpass API —
 © OpenStreetMap contributors, ODbL. Coverage varies by course; anyone can improve a course's
-mapping on OpenStreetMap, and the app's manual "Set Green" fills gaps locally.
+mapping on OpenStreetMap, and the app's "Set as Green" fills gaps locally.
+
+### Trial courses (bundled)
+
+| Course | Pre-mapped | Set up in-round |
+|---|---|---|
+| Esplanade at Azario, Lakewood Ranch FL | Holes 1, 2, 9, 13–16, 18 (+ all 18 greens and 92 hazards) | Holes 3–8, 10–12, 17: tap the outlined green once |
+| Calusa Country Club, Lakewood Ranch FL | Scorecard (par, stroke index) | All holes — not yet on OpenStreetMap |
+
+The first **Mark Shot** on a hole records its tee, so after one round the course is fully set up.
+Regenerate the packs with `python3 tools/make_course_pack.py` (config: `tools/trial_courses.json`).

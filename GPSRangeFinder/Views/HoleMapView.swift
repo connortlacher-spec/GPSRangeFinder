@@ -14,6 +14,15 @@ struct HoleMapView: View {
             Map(position: $position, interactionModes: [.pan, .zoom, .rotate]) {
                 UserAnnotation()
 
+                // Hole not set up yet: outline the mapped greens so the golfer can tap theirs.
+                if app.currentHole?.green == nil, let spare = app.course?.spareGreens {
+                    ForEach(Array(spare.enumerated()), id: \.offset) { _, g in
+                        MapPolygon(coordinates: g.outline.map(\.cl))
+                            .foregroundStyle(Color.white.opacity(0.12))
+                            .stroke(Color.white.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    }
+                }
+
                 if let hole = app.currentHole {
                     ForEach(hole.hazards) { hz in
                         MapPolygon(coordinates: hz.outline.map(\.cl))

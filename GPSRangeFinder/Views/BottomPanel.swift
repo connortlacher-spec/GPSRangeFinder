@@ -92,14 +92,17 @@ struct DistanceCard: View {
         if app.location.point == nil {
             status(icon: "location.magnifyingglass", title: "Finding GPS…",
                    detail: app.location.isDenied ? "Turn on Location in Settings" : "Move into open sky")
+        } else if let t = app.target {
+            // Before the "no green" prompt: the target panel holds the "Set as Green" button.
+            TargetInfo(target: t)
         } else if isWeakGPS, let acc = app.location.location?.horizontalAccuracy {
             status(icon: "exclamationmark.triangle.fill", title: "Weak GPS",
                    detail: "±\(app.unit.format(acc)) \(app.unit.shortLabel) — distances may be off")
         } else if app.currentGreen == nil {
-            status(icon: "hand.tap", title: "Tap the green",
-                   detail: "Tap its middle on the map, then “Set Green”")
-        } else if let t = app.target {
-            TargetInfo(target: t)
+            status(icon: "hand.tap", title: "Tap your green",
+                   detail: (app.course?.spareGreens?.isEmpty ?? true)
+                       ? "Tap its middle on the map, then “Set as Green”"
+                       : "Tap one of the outlined greens, then “Set as Green”")
         } else if let shot = app.round?.openShot, let p = app.location.point {
             metric(title: "SHOT", value: app.unit.format(Geo.distance(shot.start, p)), caption: "walking from mark", color: .rfTarget)
         } else if let last = app.round?.lastCompletedShot {
@@ -158,13 +161,17 @@ private struct TargetInfo: View {
             Text(unit.format(toTarget))
                 .font(.system(size: 44, weight: .heavy, design: .rounded).monospacedDigit())
                 .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.5)
-            Text("then \(unit.format(toGreen)) to green")
+            Text(toGreen == nil ? "from you" : "then \(unit.format(toGreen)) to green")
                 .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
                 .lineLimit(1).minimumScaleFactor(0.7)
             HStack(spacing: 8) {
                 if app.currentHole?.green == nil || app.currentHole?.green?.outline.isEmpty == true {
-                    Button("Set Green") { app.setGreen(at: target) }
-                        .buttonStyle(.bordered).controlSize(.small)
+                    Button("Set as Green") { app.setGreen(at: target) }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                        .foregroundStyle(.black)
+                        .accessibilityHint(app.targetIsOnMappedGreen
+                            ? "Uses this mapped green for the hole, with front and back distances"
+                            : "Saves this spot as the middle of the green for this hole")
                 }
                 Button { app.target = nil } label: { Image(systemName: "xmark") }
                     .buttonStyle(.bordered).controlSize(.small)

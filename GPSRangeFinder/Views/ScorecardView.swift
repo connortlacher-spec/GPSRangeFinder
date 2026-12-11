@@ -202,7 +202,7 @@ struct SettingsView: View {
                 }
                 Section("About") {
                     LabeledContent("Course data", value: "OpenStreetMap")
-                    Text("Course maps © OpenStreetMap contributors, available under the Open Database License. Missing a green? Tap it on the map and choose “Set Green” — it's saved on this iPhone.")
+                    Text("Course maps © OpenStreetMap contributors, available under the Open Database License. Missing a green? Tap it on the map and choose “Set as Green” — it's saved on this iPhone.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Link("Improve this course on OpenStreetMap", destination: URL(string: "https://www.openstreetmap.org/")!)
                 }

@@ -134,20 +134,43 @@ final class AppState {
     // MARK: Shots & greens
 
     func markShot() {
-        guard let p = location.point else { return }
+        guard let p = location.point, let n = round?.currentHole else { return }
+        // First shot on a hole with no known tee: remember where it was hit from, so the hole
+        // gets a line of play, map orientation and auto-advance from now on.
+        let firstShotOnHole = !(round?.shots.contains { $0.hole == n } ?? true)
+        if firstShotOnHole, var c = course, c.recordTee(hole: n, at: p) {
+            course = c
+            Task { try? await courses.saveCourse(c) }
+        }
         round?.markShot(at: p, now: Date())
     }
 
     func cancelShot() { round?.cancelOpenShot() }
 
-    /// Saves `point` as the current hole's green center (for holes with no mapped green).
+    /// Sets the current hole's green from a tap: snaps to a mapped green outline when the tap is
+    /// on or next to one, otherwise saves the tapped point as the green's center.
     func setGreen(at point: GeoPoint) {
-        guard var c = course, let n = round?.currentHole,
-              let i = c.holes.firstIndex(where: { $0.number == n }) else { return }
-        c.holes[i].green = Green(center: point)
+        guard var c = course, let n = round?.currentHole else { return }
+        c.assignGreen(hole: n, at: point)
+        course = c
+        target = nil
+        holeChangeCount += 1 // re-frame the map on the new green
+        Task { try? await courses.saveCourse(c) }
+    }
+
+    /// Clears the current hole's green (after a mis-tap, or if a pre-mapped green is wrong).
+    func clearGreen() {
+        guard var c = course, let n = round?.currentHole else { return }
+        c.clearGreen(hole: n)
         course = c
         target = nil
         Task { try? await courses.saveCourse(c) }
+    }
+
+    /// True when the tapped target sits on a mapped green that could become this hole's green.
+    var targetIsOnMappedGreen: Bool {
+        guard let t = target, let c = course else { return false }
+        return (c.spareGreens ?? []).contains { Polygon.contains($0.outline, t) }
     }
 
     func refreshCourseData() async throws {
