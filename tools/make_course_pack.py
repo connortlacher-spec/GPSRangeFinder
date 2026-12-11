@@ -11,6 +11,7 @@ import json, math, os, sys, urllib.request, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "GPSRangeFinder", "Resources")
+WEB_OUT = os.path.join(ROOT, "web", "courses")
 HAZARD = {"bunker": "bunker", "water_hazard": "water", "lateral_water_hazard": "water"}
 
 
@@ -57,8 +58,16 @@ def build(cfg, data):
     outline = ring(ways[course_id])
     near_course = lambda r: any(inside(outline, p) for p in r) or inside(outline, centroid(r))
 
-    greens, hazards = [], []
+    greens, hazards, fairways, tees = [], [], [], []
     for e in els:
+        # Multipolygon fairways: draw each outer member way's ring (web map only).
+        if e["type"] == "relation" and e.get("tags", {}).get("golf") == "fairway":
+            for m in e.get("members", []):
+                if m["type"] == "way" and m.get("role") != "inner" and m["ref"] in ways:
+                    r = ring(ways[m["ref"]])
+                    if len(r) >= 3 and near_course(r):
+                        fairways.append([pt(p) for p in r])
+            continue
         if e["type"] != "way":
             continue
         t = e.get("tags", {})
@@ -68,6 +77,10 @@ def build(cfg, data):
         g = t.get("golf")
         if g == "green":
             greens.append({"id": f"way/{e['id']}", "outline": [pt(p) for p in r]})
+        elif g == "fairway":
+            fairways.append([pt(p) for p in r])
+        elif g == "tee":
+            tees.append([pt(p) for p in r])
         elif g in HAZARD or t.get("natural") == "water":
             hazards.append({"id": f"way/{e['id']}#0", "kind": HAZARD.get(g, "water"), "outline": [pt(p) for p in r]})
 
@@ -92,6 +105,9 @@ def build(cfg, data):
         "holes": holes,
         "greens": greens,
         "hazards": hazards,
+        # Drawing-only layers for the web app; the iOS decoder ignores them.
+        "fairways": fairways,
+        "teeAreas": tees,
     }
 
 
@@ -102,7 +118,9 @@ def main():
     for cfg in config["courses"]:
         data = fetch(cfg["bbox"], cache, cfg["file"].replace(".json", ""))
         pack = build(cfg, data)
-        json.dump(pack, open(os.path.join(OUT, cfg["file"]), "w"), separators=(",", ":"))
+        for out_dir in (OUT, WEB_OUT):
+            os.makedirs(out_dir, exist_ok=True)
+            json.dump(pack, open(os.path.join(out_dir, cfg["file"]), "w"), separators=(",", ":"))
         mapped = sum(1 for h in pack["holes"] if "green" in h)
         print(f"{cfg['file']}: {mapped}/18 holes mapped, {len(pack['greens'])} greens, {len(pack['hazards'])} hazards")
 

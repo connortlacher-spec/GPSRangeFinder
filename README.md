@@ -34,6 +34,27 @@ golf course to try it out.
 | Course not mapped at all | **Play with Tap-to-Measure** — measure anything on the satellite map |
 | Score | **Score** button: big +/− (first tap enters par) |
 
+## Safari web version (`web/`)
+
+The same rangefinder as a web page, for testing on the course from Safari with no Xcode build:
+live GPS, front/center/back, tap-to-measure, hazards (reach / carry), set-a-green, mark shot,
+scorecard, yards/meters, tee sets, and auto-advance to the next tee. The distance math in
+`web/core.js` is a port of `GPSRangeFinder/Core`; `node --test web/test/*.test.js` runs 15 tests
+against the real course packs.
+
+- **Host it:** `.github/workflows/pages.yml` publishes `web/` to GitHub Pages. GitHub Pages
+  needs a public repo, or GitHub Pro for a private one. Then go to Settings → Pages → Source: **GitHub Actions**
+  and re-run the workflow. Any static host works (e.g. drag the `web` folder onto Netlify Drop);
+  it must be **https**, or Safari won't share location.
+- **On the iPhone:** open the URL in Safari → allow location → Share → *Add to Home Screen*
+  for a full-screen app. Keep the screen on; the page asks Safari to stay awake while playing.
+- **Test mode:** menu → *Test mode* (automatic when location is blocked): tap the map, then
+  *Move me here* to put yourself anywhere on the course.
+- Satellite imagery (Esri World Imagery, attributed on the map) shows on a real host; where
+  it is blocked the page draws the course from the OSM outlines instead.
+- Greens and tees you set are saved in that browser. Menu → *Copy my course setup* exports them
+  so they can be added to the course pack.
+
 ## Project layout
 
 ```

@@ -123,3 +123,48 @@ courses cached by v1. CI additionally checks the packs are inside the built `.ap
 - Azario hole numbering for the pre-mapped holes is inferred (no layout map was available) — if a
   green is wrong, use "Change This Hole's Green". A licensed course database (iGolf, GolfLogix,
   Golf Intelligence…) would remove this step for every course.
+
+
+## Loop 5 — Safari web version
+
+**Goal:** test on the course this week from Safari, without an Xcode build.
+
+Build: `web/index.html` (single page, no framework) + `web/core.js` (port of Geo, Distances,
+CourseSetup and HoleTracker) + the two course packs, which now also carry fairway and tee-area
+outlines for drawing. Checked with headless iPhone 14 runs (GPS on, GPS denied, dark mode) and in
+the claude.ai viewer.
+
+| Review item | Category | Fix |
+|---|---|---|
+| Map squeezed to ~250 pt by a tall distance panel | 2 Glanceability | Single-line hazard rows, smaller labels; map now ~60% of the screen |
+| Hazard distance chips overlapped on the map | 2 | Chips that would collide are skipped |
+| Header wrapped to 3 lines; "Mark shot" wrapped | 2 / 3 | Ellipsis + nowrap |
+| Map blank until satellite tiles loaded | 5 Resilience | Vector course drawn under the tiles |
+| Satellite blocked in sandboxed preview | 5 | Probe tile; falls back to vector drawing, menu shows "Unavailable here" |
+| Location blocked (preview, or permission off) | 4 Zero-tap | Switches to test mode and says so |
+| Unassigned hole framed only around the player | 4 | View includes the 3 nearest unassigned greens |
+| Saved tee included a GPS accuracy field | 8 | Stores lat/lon only |
+| "End round" with no confirmation (no `confirm()` in sandbox) | 6 | Second tap confirms |
+| Menu "Done" button styled as a full-width row | 2 | Fixed |
+
+Verification: **15 / 15 Node tests** (haversine, F/C/B, U-shaped green, hazards with side,
+real-pack yardages vs. card, snapping, setup export/re-apply, auto-advance and pause), 54 / 54
+Swift tests unchanged, browser runs with no page errors.
+
+### Score after loop 5 (web build, same rubric; category 9 judged as Safari/web API correctness)
+
+| # | Category | Weight | Score |
+|---|---|---|---|
+| 1 | Distance correctness | 20 | 19 |
+| 2 | Glanceability | 15 | 13 |
+| 3 | One-handed ergonomics | 10 | 9 |
+| 4 | Zero-tap flow | 10 | 8 (Safari asks for location on each visit; no background GPS) |
+| 5 | Offline & resilience | 10 | 7 (needs signal to open the page; no service worker yet) |
+| 6 | Accessibility | 10 | 8 |
+| 7 | Battery & performance | 5 | 4 |
+| 8 | Architecture & tests | 10 | 10 |
+| 9 | Platform API correctness | 10 | 9 |
+| | **Total** | **100** | **87** |
+
+Next for the web build: a service worker so the page and packs load with no signal (+3),
+and heading-up map rotation from the compass (needs a tap to grant motion access in iOS Safari).
