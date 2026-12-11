@@ -45,3 +45,37 @@ Build: services, app state, 6 screens. Verified by `swiftc -parse` on all files 
 | 8 | Architecture & tests | 10 | 9 | Pure Core, 41 tests; CourseService network layer untested |
 | 9 | iOS API correctness / buildability | 10 | 6 | Parsed + reviewed, not yet compiled with the iOS SDK |
 | | **Total** | **100** | **85** | |
+
+## Loop 3 — Real iOS build in CI
+
+Build: pushed with `.github/workflows/ci.yml`. GitHub Actions run on macOS 15 / **Xcode 16.4**:
+
+- `xcodebuild` for the iOS Simulator: **BUILD SUCCEEDED, 0 Swift warnings** (only Xcode tooling notices: AppIntents metadata skipped, ONLY_ACTIVE_ARCH for a generic destination)
+- `swift test` on Linux and on macOS: **41 / 41 pass** on both
+
+That closes the biggest open item (category 9).
+
+### Score after loop 3
+
+| # | Category | Weight | Score | Δ |
+|---|---|---|---|---|
+| 1 | Distance correctness | 20 | 18 | — |
+| 2 | Glanceability | 15 | 13 | — |
+| 3 | One-handed ergonomics | 10 | 9 | — |
+| 4 | Zero-tap flow | 10 | 9 | — |
+| 5 | Offline & resilience | 10 | 9 | — |
+| 6 | Accessibility | 10 | 8 | — |
+| 7 | Battery & performance | 5 | 4 | — |
+| 8 | Architecture & tests | 10 | 9 | — |
+| 9 | iOS API correctness / buildability | 10 | 9 | +3 (compiles clean with Xcode; not yet run on a physical device) |
+| | **Total** | **100** | **88** | |
+
+### Deferred items (need a real device / course, or a later version)
+
+| Item | Category | Why deferred |
+|---|---|---|
+| Validate parsing against live OSM data for several real courses | 1 | Overpass is unreachable from the build sandbox. The app has a cached + failover path; validate on device |
+| Tune map framing (`d * 0.29`, altitude `2.3×`) on device | 2 | Needs a screen. Worst case is a slightly loose or tight fit; the re-center button is always one tap away |
+| Sunlight "high-contrast" mode; Dynamic Type for the 84pt numbers | 2 / 6 | The numbers are already at max useful size; the captions already scale |
+| Network-layer tests for CourseService (URLProtocol stub) | 8 | Needs an Xcode test target; Core logic it relies on is covered |
+| Apple Watch, Live Activity, plays-like (elevation/wind) | — | Out of v1 scope per PLAN.md |
