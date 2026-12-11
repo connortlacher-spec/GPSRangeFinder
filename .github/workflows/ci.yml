@@ -25,6 +25,14 @@ jobs:
           node-version: 22
       - name: Run tests
         run: node --test web/test/*.test.js
+      - name: Install WebKit (Safari's engine)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps webkit
+      - name: iPhone checks (SE, 15, 15 Pro Max) on WebKit
+        run: node web/test/mobile.e2e.js
+      - name: iPhone checks with no signal for web fonts
+        run: NOFONTS=1 node web/test/mobile.e2e.js
 
   ios-build:
     name: iOS app build (Xcode)

@@ -11,15 +11,21 @@
 <meta name="claude:search" content="A GPS golf rangefinder for the phone: pick a course, and each hole is drawn tee-to-green with front, center and back distances to the green in large numbers. Tap the map to measure to any target, see how far to reach and carry bunkers and water, mark shots and keep score. Works like 18Birdies or a golf GPS app, with a test mode that lets you place yourself on the map.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/barlow-sc-700.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face{font-family:"Barlow Semi Condensed";font-weight:500;font-display:swap;src:url(fonts/barlow-sc-500.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-sc-600.woff2) format("woff2")}
+@font-face{font-family:"Barlow Semi Condensed";font-weight:700;font-display:swap;src:url(fonts/barlow-sc-700.woff2) format("woff2")}
 :root{color-scheme:light dark;
-  --bg:light-dark(#ffffff,#0e1510);--ink:light-dark(#0f1a12,#eef3ee);--mute:light-dark(#56645a,#a3b2a7);
-  --line:light-dark(#dfe5e0,#26342a);--chip:light-dark(#eef2ee,#18231b);
+  --bg:#ffffff;--ink:#0f1a12;--mute:#56645a;--line:#dfe5e0;--chip:#eef2ee;--warn:#9a5b00;--danger:#b3261e;
   --head:#14281a;--rough:#24452b;--fair:#3f7d3c;--green:#6fc25a;--tee:#5aa34d;--sand:#e9dcae;--water:#3f86c6;
-  --accent:#ffd21f;--you:#2f8cff;--warn:light-dark(#9a5b00,#ffb84d);--danger:light-dark(#b3261e,#ff8a80);
+  --accent:#ffd21f;--you:#2f8cff;
   --num:"Barlow Semi Condensed","SF Pro Display",system-ui,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* dark palette without light-dark(), which iOS Safari only has from 17.5 */
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1510;--ink:#eef3ee;--mute:#a3b2a7;--line:#26342a;--chip:#18231b;--warn:#ffb84d;--danger:#ff8a80}}
+:root[data-theme=dark]{--bg:#0e1510;--ink:#eef3ee;--mute:#a3b2a7;--line:#26342a;--chip:#18231b;--warn:#ffb84d;--danger:#ff8a80}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,-apple-system,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
@@ -66,6 +72,7 @@ header{background:var(--head);color:#fff;padding:calc(env(safe-area-inset-top) +
 #fcb .lab{font-size:13px;color:var(--mute);font-weight:600;text-align:right}
 #fcb .f,#fcb .b{font-size:28px;font-weight:600}
 #center{font-size:min(84px,21vw);min-width:2ch;display:inline-block;font-weight:700;letter-spacing:-.02em;line-height:.92}
+#center.none{font-size:48px;color:var(--mute)}
 #unit{font-size:15px;color:var(--mute);font-weight:600;margin-left:2px}
 #side{background:var(--chip);border-radius:14px;padding:8px 10px;min-height:96px;display:flex;flex-direction:column;justify-content:center;gap:6px}
 #side .t{font-size:13px;color:var(--mute);font-weight:600}
@@ -101,6 +108,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .menu select{font:inherit;font-size:16px;color:inherit;background:var(--chip);border:0;border-radius:10px;padding:8px 10px;min-height:40px}
 .menu .sel{display:flex;justify-content:space-between;align-items:center;min-height:52px;border-bottom:1px solid var(--line);padding:0 4px}
 textarea{width:100%;height:160px;font:13px ui-monospace,monospace;background:var(--chip);color:inherit;border:0;border-radius:10px;padding:10px;-webkit-user-select:text;user-select:text}
+@media (max-width:419px){
+  #bar{grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 44px 44px;gap:6px}#bar button{font-size:15px;padding:0 4px}
+  #dist{gap:8px}#center{font-size:68px}#center.none{font-size:40px}#fcb{column-gap:6px}#fcb .f,#fcb .b{font-size:24px}#fcb .lab{font-size:12px}#unit{font-size:13px}#side{padding:8px}#side .row{font-size:13px}#side .hz{display:none}#side .row b{font-size:20px}}
 @media (prefers-reduced-motion:no-preference){#toast{transition:opacity .25s}}
 @media (min-height:760px){#center{font-size:min(100px,24vw)}}
 </style>
@@ -285,7 +295,7 @@ function onFix(pos) {
   const c = pos.coords, age = Date.now() - pos.timestamp;
   if (!(c.accuracy < 500) || age > 15000) return;
   const first = !S.player;
-  S.player = { latitude: c.latitude, longitude: c.longitude, acc: c.accuracy };
+  S.player = { latitude: c.latitude, longitude: c.longitude, acc: c.accuracy, ts: Date.now() };
   S.source = 'gps'; S.gpsErr = null;
   if (first) fitView();
   if (c.accuracy <= 25) autoAdvance();
@@ -301,13 +311,20 @@ function enterTestMode(auto) {
 function placeAtTee() {
   const h = hole();
   const t = h && (RF.teeOf(h) || h.teeBoxes[0]);
-  S.player = t ? { latitude: t.latitude, longitude: t.longitude, acc: 0 } : null;
+  // A hole with no tee yet keeps you where you are (or the course centre), never nowhere.
+  const at = t || S.player || S.pack.center;
+  S.player = { latitude: at.latitude, longitude: at.longitude, acc: 0 };
 }
 
 function autoAdvance() {
   const n = S.tracker.update(S.player, S.hole, S.course, Date.now());
   if (n) { goHole(n, false); toast(`On to hole ${n}`); }
 }
+// iOS may stop sending fixes while you stand still on a tee: keep checking the last good one.
+setInterval(() => {
+  const P = S.player;
+  if (S.course && P && (S.source === 'test' || (P.acc <= 25 && Date.now() - P.ts < 30000))) autoAdvance();
+}, 2000);
 
 // ---------- wake lock ----------
 let lock = null;
@@ -358,7 +375,10 @@ function fitView() {
   } else if (S.player && RF.distance(S.player, S.pack.center) < 2500) {
     pts = [RF.destination(S.player, 0, 120), RF.destination(S.player, 180, 60), RF.destination(S.player, 90, 80), RF.destination(S.player, 270, 80)];
     // the closest unassigned greens, so the golfer can pick this hole's
-    const near = S.course.spareGreens.map(x => ({ x, d: RF.distance(S.player, x.center) })).filter(o => o.d < 550).sort((a, b) => a.d - b.d).slice(0, 3);
+    // up to 3 within 550 m; if fewer than 2 are that close, the nearest 2 within 1.5 km
+    const byDist = S.course.spareGreens.map(x => ({ x, d: RF.distance(S.player, x.center) })).filter(o => o.d < 1500).sort((a, b) => a.d - b.d);
+    const close = byDist.filter(o => o.d <= 550).slice(0, 3);
+    const near = close.length >= 2 ? close : byDist.slice(0, 2);
     for (const o of near) pts.push(...o.x.outline);
     brg = 0;
   } else {
@@ -445,6 +465,7 @@ function render() {
   const gd = P && g ? RF.greenDistances(P, g) : null;
   $('dF').textContent = gd ? f(gd.front) : '—';
   $('center').textContent = gd ? f(gd.center) : '—';
+  $('center').classList.toggle('none', !gd);
   $('dB').textContent = gd ? f(gd.back) : '—';
   $('unit').textContent = u;
   $('fcb').setAttribute('aria-label', gd ? `Front ${f(gd.front)}, center ${f(gd.center)}, back ${f(gd.back)} ${u}` : 'No distance yet');
@@ -472,7 +493,7 @@ function renderSide(h, g, P, gd) {
     if (test) acts.push('<button data-act="moveHere">Move me here</button>');
     acts.push('<button data-act="clearTarget">Clear</button>');
     html = `<div class="row"><span>To target</span><b>${f(toT)}</b></div>` +
-      (tG != null && !S.changingGreen ? `<div class="row"><span>Target to green</span><b>${f(tG)}</b></div>` : '') +
+      (tG != null && !S.changingGreen ? `<div class="row"><span>To green</span><b>${f(tG)}</b></div>` : '') +
       `<div class="acts">${acts.join('')}</div>`;
   } else if (!P) {
     html = test ? '<span class="t">Test mode</span><span>Tap the map, then “Move me here”.</span>'

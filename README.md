@@ -41,6 +41,9 @@ live GPS, front/center/back, tap-to-measure, hazards (reach / carry), set-a-gree
 scorecard, yards/meters, tee sets, and auto-advance to the next tee. The distance math in
 `web/core.js` is a port of `GPSRangeFinder/Core`; `node --test web/test/*.test.js` runs 15 tests
 against the real course packs.
+`node web/test/mobile.e2e.js` drives the page in WebKit (Safari's engine) at iPhone SE, 15
+and 15 Pro Max sizes with touch input: layout, tap-to-measure, swipe, units, scorecard, mark
+shot, auto-advance, resume after reload, test mode and dark mode. CI runs both.
 
 - **Host it:** `.github/workflows/pages.yml` publishes `web/` to GitHub Pages. GitHub Pages
   needs a public repo, or GitHub Pro for a private one. Then go to Settings → Pages → Source: **GitHub Actions**

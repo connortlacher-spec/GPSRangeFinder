@@ -168,3 +168,44 @@ Swift tests unchanged, browser runs with no page errors.
 
 Next for the web build: a service worker so the page and packs load with no signal (+3),
 and heading-up map rotation from the compass (needs a tap to grant motion access in iOS Safari).
+
+
+## Loop 6 — mobile testing on Safari's engine
+
+Every check so far had run in Chromium. iPhone Safari is WebKit, so `web/test/mobile.e2e.js`
+now drives the page in WebKit with touch, at iPhone SE (3rd gen) 375×667, iPhone 15 393×852
+and 15 Pro Max 430×932. Each device runs: live GPS on hole 1, layout checks (no sideways
+scroll, controls on screen and ≥ 44 pt, map ≥ 40% of the screen, no overlapping or clipped text),
+tap-to-measure, swipe both ways, meters, scorecard, mark shot + walk, auto-advance, reload, then
+location-denied test mode in dark mode with "Move me here" and Set-as-green. It runs again with
+Google Fonts blocked (no signal). CI runs it on every push.
+
+| Found on mobile | Category | Fix |
+|---|---|---|
+| `light-dark()` colours need iOS 17.5; on older iPhones every colour var was invalid | 9 / 6 | Plain vars + `prefers-color-scheme` media query |
+| Auto-advance needed two fixes 6 s apart; iOS may send none while you stand still on a tee | 4 Zero-tap | Re-checks the last good fix every 2 s |
+| Test mode: moving to a hole with no tee erased your position (no distances after Set as green) | 4 | Keeps your position when the hole has no tee |
+| No unassigned green within 550 m → nothing to tap on an unmapped hole | 4 | Always shows the nearest 2 within 1.5 km |
+| iPhone SE: "Mark shot" clipped; "Target to green" and hazard names truncated | 2 / 3 | Narrow-screen layout (≤ 419 pt), "To green" |
+| iPhone 15: hazard names clipped by 2–3 pt | 2 | Same narrow layout now covers 393 pt phones |
+| Number font from Google: wider fallback with poor signal | 5 | Barlow Semi Condensed bundled (3 × 16 KB, OFL) |
+| Oversized "—" before a distance is known | 2 | Smaller, muted placeholder |
+
+Result: **all checks pass on all three iPhones**, with and without web fonts; 15/15 unit tests.
+Not covered: a physical iPhone, real GPS noise, sunlight readability, and the iOS
+"Add to Home Screen" mode; those need the on-course trial.
+
+### Score after loop 6 (web build)
+
+| # | Category | Weight | Score | Δ |
+|---|---|---|---|---|
+| 1 | Distance correctness | 20 | 19 | — |
+| 2 | Glanceability | 15 | 14 | +1 verified at every iPhone width |
+| 3 | One-handed ergonomics | 10 | 9 | — |
+| 4 | Zero-tap flow | 10 | 9 | +1 auto-advance standing still; setup always shows candidates |
+| 5 | Offline & resilience | 10 | 7 | — (fonts bundled; page itself still needs signal to open) |
+| 6 | Accessibility | 10 | 8 | — |
+| 7 | Battery & performance | 5 | 4 | — |
+| 8 | Architecture & tests | 10 | 10 | — |
+| 9 | Platform API correctness | 10 | 10 | +1 older iOS colour support, tested on WebKit |
+| | **Total** | **100** | **90** | +3 |
