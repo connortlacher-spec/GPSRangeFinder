@@ -7,6 +7,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#14281a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <title>Golf rangefinder</title>
 <meta name="claude:search" content="A GPS golf rangefinder for the phone: pick a course, and each hole is drawn tee-to-green with front, center and back distances to the green in large numbers. Tap the map to measure to any target, see how far to reach and carry bunkers and water, mark shots and keep score. Works like 18Birdies or a golf GPS app, with a test mode that lets you place yourself on the map.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -965,6 +967,12 @@ $('copyBtn').onclick = async () => {
   catch { $('copyText').select(); $('copyMsg').textContent = 'Select all and copy'; }
 };
 for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
+
+// ---------- offline ----------
+// Cache the page, course packs and the imagery you've seen, so it opens on a course with no signal.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}
+}
 
 // ---------- start ----------
 const saved = store.get('round', null);

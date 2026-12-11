@@ -282,10 +282,11 @@ or gets in the way between shots?
 | Dark mode is hard to read in sunshine | *Bright display* (default on) keeps the light theme; *Keep screen on* can be turned off |
 | No sense of how the round went | Round summary on the card once 18 holes are scored: total, to par, putts, birdies / pars / bogeys / doubles |
 | The "On to hole N" toast covered the map hint | The hint hides while a toast shows |
+| No signal in the car park = no app | Service worker (adapted from the earlier PWA on `main`): page, course packs and fonts cached on first visit, imagery cached as you see it; Home Screen icon and manifest |
 
 Verification: WebKit iPhone SE / 15 / 15 Pro Max, with and without web fonts — all checks pass,
 now including quick score after walking off hole 2, card chips, hole jump from the card, undo,
-bag editor and bright display. 20/20 web unit tests, 55/55 Swift tests.
+bag editor, bright display and reopening with no signal. 20/20 web unit tests, 55/55 Swift tests.
 
 ### Score after loop 8 (web build)
 
@@ -295,12 +296,12 @@ bag editor and bright display. 20/20 web unit tests, 55/55 Swift tests.
 | 2 | Glanceability | 15 | 15 | — |
 | 3 | One-handed ergonomics | 10 | 10 | +1 one-tap scoring, undo |
 | 4 | Zero-tap flow | 10 | 10 | — |
-| 5 | Offline & resilience | 10 | 7 | — |
+| 5 | Offline & resilience | 10 | 9 | +2 opens with no signal |
 | 6 | Accessibility | 10 | 9 | +1 bright display in sun |
 | 7 | Battery & performance | 5 | 5 | +1 screen-on toggle |
 | 8 | Architecture & tests | 10 | 10 | — |
 | 9 | Platform API correctness | 10 | 10 | — |
-| | **Total** | **100** | **96** | +4 |
+| | **Total** | **100** | **98** | +6 |
 
-Still open: page loads with no signal (service worker), elevation ("plays like"), and the new
-web features (quick score, club tips, spare-green prompt) in the iOS app.
+Still open: elevation ("plays like"); imagery for holes you haven't viewed yet isn't cached
+ahead of time; the new web features (quick score, club tips, spare-green prompt) in the iOS app.

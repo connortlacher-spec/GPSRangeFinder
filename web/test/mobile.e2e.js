@@ -18,9 +18,11 @@ const sp = pack.greens.find(g => !used.has(g.id)).outline;
 const spare = { latitude: sp.reduce((s, q) => s + q.latitude, 0) / sp.length, longitude: sp.reduce((s, q) => s + q.longitude, 0) / sp.length };
 const green2 = { latitude: g2.reduce((s, q) => s + q.latitude, 0) / g2.length, longitude: g2.reduce((s, q) => s + q.longitude, 0) / g2.length };
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const NOFONTS = process.env.NOFONTS === '1';  // no signal: Google's Inter never arrives (the number font is bundled)
+let serverDown = false;  // "no signal": every request fails, as on a course with no coverage
 const server = http.createServer((req, res) => {
+  if (serverDown) return req.socket.destroy();
   const p = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/^\/$/, '/index.html'));
   if (!p.startsWith(ROOT) || !fs.existsSync(p)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' });
@@ -216,6 +218,14 @@ async function run(browser, name, base) {
     await a.tap('[data-act=useGreen]');
     check(/\d/.test(await text(a, '#center')), 'one tap sets it; distances appear');
   }
+  // no signal: the page, the course and your round still open
+  await a.evaluate(() => navigator.serviceWorker && navigator.serviceWorker.ready).catch(() => {});
+  await a.reload(); await a.waitForTimeout(800);
+  serverDown = true;
+  const okOffline = await a.reload().then(() => true, () => false);
+  await a.waitForFunction(() => !document.getElementById('round').classList.contains('hide'), null, { timeout: 8000 }).catch(() => {});
+  check(okOffline && (await text(a, '#holeNo')) === '3', 'opens offline and resumes the round (service worker)');
+  serverDown = false;
   await ctx3.close();
 
   // --- location denied → test mode, dark ---
