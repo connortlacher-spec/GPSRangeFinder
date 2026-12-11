@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  core-tests:
+    name: Core unit tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Run tests
+        run: swift test
+
+  web-tests:
+    name: Web app tests (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run tests
+        run: node --test web/test/*.test.js
+      - name: Install WebKit (Safari's engine)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps webkit
+      - name: iPhone checks (SE, 15, 15 Pro Max) on WebKit
+        run: node web/test/mobile.e2e.js
+      - name: iPhone checks with no signal for web fonts
+        run: NOFONTS=1 node web/test/mobile.e2e.js
+
+  ios-build:
+    name: iOS app build (Xcode)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Build for iOS Simulator
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project GPSRangeFinder.xcodeproj \
+            -target GPSRangeFinder \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Trial course packs are bundled in the app
+        run: |
+          APP=$(find build -name GPSRangeFinder.app -type d | head -1)
+          echo "App: $APP"
+          ls -la "$APP"/coursepack-*.json
+          test -f "$APP/coursepack-esplanade-at-azario.json"
+          test -f "$APP/coursepack-calusa-country-club.json"
+      - name: Core tests on macOS
+        run: swift test

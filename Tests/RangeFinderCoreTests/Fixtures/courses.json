@@ -1,0 +1,68 @@
+{
+ "elements": [
+  {
+   "type": "way",
+   "id": 1000,
+   "tags": {
+    "leisure": "golf_course",
+    "name": "Test Links"
+   },
+   "center": {
+    "lat": 40.003,
+    "lon": -75.0
+   },
+   "bounds": {
+    "minlat": 39.999,
+    "minlon": -75.004,
+    "maxlat": 40.008,
+    "maxlon": -74.994
+   }
+  },
+  {
+   "type": "relation",
+   "id": 5,
+   "tags": {
+    "leisure": "golf_course"
+   },
+   "center": {
+    "lat": 40.1,
+    "lon": -75.0
+   }
+  },
+  {
+   "type": "way",
+   "id": 6,
+   "tags": {
+    "leisure": "golf_course",
+    "name": "Close Club"
+   },
+   "bounds": {
+    "minlat": 40.0,
+    "minlon": -75.001,
+    "maxlat": 40.001,
+    "maxlon": -75.0
+   }
+  },
+  {
+   "type": "node",
+   "id": 7,
+   "tags": {
+    "leisure": "golf_course",
+    "name": "Node Course"
+   },
+   "lat": 40.05,
+   "lon": -75.0
+  },
+  {
+   "type": "way",
+   "id": 8,
+   "tags": {
+    "name": "Not golf"
+   },
+   "center": {
+    "lat": 40.0,
+    "lon": -75.0
+   }
+  }
+ ]
+}

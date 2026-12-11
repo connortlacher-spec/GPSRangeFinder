@@ -1,34 +1,39 @@
 name: Deploy web app to GitHub Pages
+
+# Publishes web/ (the Safari version) to https://<owner>.github.io/<repo>/.
+# One-time setup: Settings → Pages → Source: "GitHub Actions".
+# Only main may deploy: the github-pages environment rejects every other branch.
 on:
   push:
     branches: [main]
     paths: ['web/**', '.github/workflows/pages.yml']
   workflow_dispatch:
+
 permissions:
   contents: read
   pages: write
   id-token: write
+
 concurrency:
   group: pages
   cancel-in-progress: true
+
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: node --test web/tests/*.test.js
   deploy:
-    needs: test
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test before publishing
+        run: node --test web/test/*.test.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
-        with: { path: web }
+        with:
+          path: web
       - id: deployment
         uses: actions/deploy-pages@v4
