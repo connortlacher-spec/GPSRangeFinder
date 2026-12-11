@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Range Finder</title>
+<meta name="description" content="Golf GPS range finder: live front, center and back yardages to the green, tap-to-measure layups on a satellite map, hazards, shot tracking and a scorecard.">
+<meta name="theme-color" content="#0c2a1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Range Finder">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- Home: pick a course -->
+<main id="home" class="screen">
+  <header class="home-head">
+    <img src="icons/icon-180.png" alt="" class="logo">
+    <div>
+      <h1>Range Finder</h1>
+      <p id="gpsLine" class="muted">Finding your location…</p>
+    </div>
+  </header>
+
+  <div id="permHelp" class="notice" hidden>
+    <strong>Location is off for this app.</strong>
+    <span>On iPhone: Settings › Privacy &amp; Security › Location Services › Safari Websites › <b>While Using the App</b> and turn on <b>Precise Location</b>. Then reopen this app.</span>
+    <button class="btn ghost" id="demoBtn" type="button">Try a demo walk instead</button>
+  </div>
+
+  <button id="resumeBtn" class="btn primary big" type="button" hidden></button>
+
+  <section>
+    <h2>Courses</h2>
+    <ul id="courseList" class="list"></ul>
+  </section>
+
+  <section>
+    <button id="findBtn" class="btn big" type="button">Find courses near me</button>
+    <p id="findStatus" class="muted small" role="status"></p>
+    <ul id="foundList" class="list"></ul>
+  </section>
+
+  <section>
+    <button id="freeBtn" class="btn ghost big" type="button">Measure anywhere on the map</button>
+  </section>
+
+  <div id="installHint" class="notice soft" hidden>
+    <strong>Install on your iPhone</strong>
+    <span>In Safari tap <b>Share</b> <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 12v8h14v-8" fill="none" stroke="currentColor" stroke-width="2"/></svg> then <b>Add to Home Screen</b>. It opens full screen and works with poor signal.</span>
+  </div>
+
+  <footer class="muted small">Course maps © OpenStreetMap contributors. Imagery © Esri, Maxar, Earthstar Geographics.</footer>
+</main>
+
+<!-- Round: map + distance card -->
+<main id="round" class="screen" hidden>
+  <div id="map" aria-label="Satellite map. Tap to measure to any spot."></div>
+
+  <div class="topbar">
+    <button class="chip icon" id="backBtn" type="button" aria-label="Courses">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="chip title" id="courseName"></div>
+    <div class="chip gps" id="gpsBadge" role="status" aria-live="polite">GPS…</div>
+  </div>
+
+  <button class="chip icon recenter" id="recenterBtn" type="button" aria-label="Re-center on hole" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+  </button>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="card" id="card" aria-label="Distances">
+    <div class="holebar">
+      <button class="nav" id="prevBtn" type="button" aria-label="Previous hole">‹</button>
+      <button class="holeinfo" id="holeInfo" type="button" aria-label="Choose hole"><span id="holeNum"></span><small id="holeMeta"></small></button>
+      <button class="nav" id="nextBtn" type="button" aria-label="Next hole">›</button>
+    </div>
+
+    <div class="fcb" id="fcb">
+      <div class="center">
+        <span class="num" id="dC">–</span>
+        <span class="lab">center <span class="u"></span></span>
+      </div>
+      <div class="fb">
+        <div><span class="lab">Back</span><span class="num" id="dB">–</span></div>
+        <div><span class="lab">Front</span><span class="num" id="dF">–</span></div>
+      </div>
+    </div>
+    <p class="setgreen" id="setGreenHint" hidden>Tap the middle of the green on the map.</p>
+
+    <div class="target" id="targetRow" hidden>
+      <div class="tgt"><span class="lab">Target</span><span class="num" id="dT">–</span></div>
+      <div class="tgt" id="tgRest"><span class="lab">then green</span><span class="num" id="dTG">–</span></div>
+      <button class="btn small accent" id="setGreenBtn" type="button" hidden>Set as green</button>
+      <button class="x" id="clearTgt" type="button" aria-label="Clear target">✕</button>
+    </div>
+
+    <div class="hazards" id="hazards"></div>
+
+    <div class="actions">
+      <button class="btn" id="shotBtn" type="button">Mark shot</button>
+      <button class="btn" id="scoreBtn" type="button">Score</button>
+      <button class="btn icon" id="menuBtn" type="button" aria-label="Menu">•••</button>
+    </div>
+  </section>
+</main>
+
+<!-- Sheets -->
+<div class="scrim" id="scrim" hidden></div>
+
+<section class="sheet" id="scoreSheet" hidden aria-label="Scorecard">
+  <div class="grab"></div>
+  <div class="sheet-head"><h2 id="scoreTitle">Hole</h2><button class="btn small" data-close type="button">Done</button></div>
+  <div class="steppers">
+    <div class="stepper"><span class="lab">Strokes</span><button class="btn round" data-k="s" data-d="-1" type="button" aria-label="One less stroke">−</button><output id="sVal">–</output><button class="btn round" data-k="s" data-d="1" type="button" aria-label="One more stroke">+</button></div>
+    <div class="stepper"><span class="lab">Putts</span><button class="btn round" data-k="p" data-d="-1" type="button" aria-label="One less putt">−</button><output id="pVal">–</output><button class="btn round" data-k="p" data-d="1" type="button" aria-label="One more putt">+</button></div>
+  </div>
+  <div id="cardGrid" class="grid"></div>
+  <p id="totals" class="totals"></p>
+</section>
+
+<section class="sheet" id="menuSheet" hidden aria-label="Menu">
+  <div class="grab"></div>
+  <div class="sheet-head"><h2>Round</h2><button class="btn small" data-close type="button">Done</button></div>
+  <div class="row"><span>Units</span><div class="seg" id="unitSeg"><button type="button" data-u="yd">Yards</button><button type="button" data-u="m">Meters</button></div></div>
+  <label class="row"><span>Change hole automatically</span><input type="checkbox" id="autoAdv" class="switch"></label>
+  <label class="row"><span>Keep screen on</span><input type="checkbox" id="keepAwake" class="switch"></label>
+  <button class="btn row-btn" id="resetGreenBtn" type="button">Change this hole's green</button>
+  <button class="btn row-btn" id="offlineBtn" type="button">Save course map for no-signal play</button>
+  <p class="muted small" id="offlineStatus" role="status"></p>
+  <button class="btn row-btn danger" id="endBtn" type="button">End round</button>
+  <p class="muted small" id="attrib"></p>
+</section>
+
+<section class="sheet" id="holeSheet" hidden aria-label="Choose hole">
+  <div class="grab"></div>
+  <div class="sheet-head"><h2>Go to hole</h2><button class="btn small" data-close type="button">Done</button></div>
+  <div class="holes" id="holeGrid"></div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/leaflet-rotate.js"></script>
+<script src="geo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
