@@ -317,20 +317,31 @@
 
   // ---- Hole tracking (auto-advance) ---------------------------------------------------------
 
+  // Moves to hole N+1 once either rule has held for 6 s (same rules as HoleTracker.swift):
+  //  - next tee: within 35 m of one of hole N+1's tees, and not on/next to green N;
+  //  - left the green: has stood on green N, and is now 60 m or more from it
+  //    (for holes whose next tee isn't known yet).
   function tracker() {
-    let cand = null, since = 0, pausedUntil = 0;
+    let cand = null, since = 0, pausedUntil = 0, visited = null;
     return {
-      manual(now) { pausedUntil = now + 120000; cand = null; },
+      manual(now) { pausedUntil = now + 120000; cand = null; visited = null; },
       update(player, current, course, now) {
         if (now < pausedUntil) return null;
         const i = course.holes.findIndex(h => h.number === current);
         if (i < 0 || i + 1 >= course.holes.length) { cand = null; return null; }
         const cur = course.holes[i], next = course.holes[i + 1];
+        let beside = false, left = false;
+        if (cur.green) {
+          const d = distance(player, cur.green.center), inside = contains(cur.green.outline, player);
+          beside = inside || d <= 22;
+          if (inside || d <= 25) visited = current;
+          left = visited === current && !inside && d >= 60;
+        }
         const tees = next.teeBoxes.length ? next.teeBoxes : (teeOf(next) ? [teeOf(next)] : []);
-        if (!tees.some(t => distance(player, t) <= 35)) { cand = null; return null; }
-        if (cur.green && (contains(cur.green.outline, player) || distance(player, cur.green.center) <= 22)) { cand = null; return null; }
+        const atTee = !beside && tees.some(t => distance(player, t) <= 35);
+        if (!atTee && !left) { cand = null; return null; }
         if (cand !== next.number) { cand = next.number; since = now; return null; }
-        if (now - since >= 6000) { cand = null; return next.number; }
+        if (now - since >= 6000) { cand = null; visited = null; return next.number; }
         return null;
       },
     };

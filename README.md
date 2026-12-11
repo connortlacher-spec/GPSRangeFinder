@@ -51,6 +51,11 @@ shot, auto-advance, resume after reload, test mode and dark mode. CI runs both.
   it must be **https**, or Safari won't share location.
 - **On the iPhone:** open the URL in Safari → allow location → Share → *Add to Home Screen*
   for a full-screen app. Keep the screen on; the page asks Safari to stay awake while playing.
+- **On the map:** tap to measure; drag the yellow target to move it. Arcs mark every 50 yd from
+  you. In *Green view*, tap the green where today's pin is; distances follow the pin.
+- **Hole changes by itself** when you reach the next tee, or when you walk off a green you were
+  on (so it works on holes whose tee isn't mapped). Standing on an unassigned green offers it as
+  this hole's green with one tap.
 - **Test mode:** menu → *Test mode* (automatic when location is blocked): tap the map, then
   *Move me here* to put yourself anywhere on the course.
 - Satellite imagery (Esri World Imagery, attributed on the map) shows on a real host; where

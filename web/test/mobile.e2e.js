@@ -12,6 +12,11 @@ const DEVICES = (process.env.DEVICES || 'iPhone SE (3rd gen)|iPhone 15|iPhone 15
 const TEE1 = { latitude: 27.4644041, longitude: -82.3822059, accuracy: 5 };          // hole 1, back tee
 const pack = JSON.parse(fs.readFileSync(path.join(ROOT, 'courses/coursepack-esplanade-at-azario.json'), 'utf8'));
 const hole2Tee = pack.holes.find(h => h.number === 2).teeBoxes.at(-1);
+const g2 = pack.greens.find(g => g.id === pack.holes.find(h => h.number === 2).green).outline;
+const used = new Set(pack.holes.map(h => h.green).filter(Boolean));
+const sp = pack.greens.find(g => !used.has(g.id)).outline;
+const spare = { latitude: sp.reduce((s, q) => s + q.latitude, 0) / sp.length, longitude: sp.reduce((s, q) => s + q.longitude, 0) / sp.length };
+const green2 = { latitude: g2.reduce((s, q) => s + q.latitude, 0) / g2.length, longitude: g2.reduce((s, q) => s + q.longitude, 0) / g2.length };
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
 const NOFONTS = process.env.NOFONTS === '1';  // no signal: Google's Inter never arrives (the number font is bundled)
@@ -95,6 +100,16 @@ async function run(browser, name, base) {
   check(/To target \d+/.test(side) && /To green \d+/.test(side), `tap sets a target (${side})`);
   await layout(p, 'target');
   await shot(p, `${name}-target`);
+  // drag the target 80 pt up the hole
+  const before = Number((await text(p, '#side')).match(/To target (\d+)/)[1]);
+  await p.evaluate(({ x, y }) => {
+    const m = document.getElementById('map');
+    const ev = (type, yy) => m.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: yy, pointerType: 'touch', isPrimary: true, pointerId: 7, bubbles: true }));
+    ev('pointerdown', y); ev('pointermove', y - 40); ev('pointermove', y - 80); ev('pointerup', y - 80);
+  }, { x: mb.x + mb.width / 2, y: mb.y + mb.height * 0.45 });
+  await p.waitForTimeout(250);
+  const after = Number((await text(p, '#side')).match(/To target (\d+)/)[1]);
+  check(after > before + 15, `dragging the target moves it (${before} → ${after})`);
   await p.tap('[data-act=clearTarget]');
 
   // swipe to change hole, both ways
@@ -102,6 +117,17 @@ async function run(browser, name, base) {
   check((await text(p, '#holeNo')) === '2', 'swipe left → hole 2');
   await swipe(p, 150);
   check((await text(p, '#holeNo')) === '1', 'swipe right → hole 1');
+
+  // green view: tap the green to move the pin; distances follow it
+  await p.tap('#viewBtn'); await p.waitForTimeout(300);
+  const c0 = Number(await text(p, '#center'));
+  const gb = await p.evaluate(() => { const r = document.querySelector('#ov path[stroke="rgba(255,255,255,.9)"]').getBBox(), m = document.getElementById('map').getBoundingClientRect(); return { x: m.left + r.x + r.width / 2, y: m.top + r.y + r.height * 0.2 }; });
+  await p.touchscreen.tap(gb.x, gb.y); await p.waitForTimeout(250);
+  const c1 = Number(await text(p, '#center'));
+  check((await text(p, '#clab')) === 'Pin' && c1 > c0, `moving the pin to the back changes the number (${c0} → ${c1})`);
+  await p.tap('#menuBtn'); await p.tap('[data-m=resetPin]');
+  check(Number(await text(p, '#center')) === c0 && (await text(p, '#clab')) === '', 'reset pin returns to centre');
+  await p.tap('#viewBtn');
 
   // menu: meters, then back to yards
   await p.tap('#menuBtn');
@@ -146,6 +172,21 @@ async function run(browser, name, base) {
   await a.reload();
   await a.waitForFunction(() => !document.getElementById('round').classList.contains('hide'), null, { timeout: 8000 }).catch(() => {});
   check((await text(a, '#holeNo')) === '2', 'reload resumes the round on the same hole');
+  // hole 3's tee isn't mapped: finishing hole 2 (on its green) and walking off must still move on
+  await ctx3.setGeolocation({ ...green2, accuracy: 4 });
+  await a.waitForTimeout(2500);
+  await ctx3.setGeolocation({ latitude: green2.latitude, longitude: green2.longitude + 0.0009, accuracy: 4 }); // ~90 m east
+  await a.waitForFunction(() => document.getElementById('holeNo').textContent === '3', null, { timeout: 15000 }).catch(() => {});
+  check((await text(a, '#holeNo')) === '3', 'after putting out on 2 and walking off, moves to hole 3 (next tee unknown)');
+  // hole 3 has no green yet: putting on an unassigned mapped green offers it as hole 3's
+  await ctx3.setGeolocation({ ...spare, accuracy: 4 });
+  await a.waitForSelector('[data-act=useGreen]', { timeout: 25000 }).catch(() => {});
+  const offered = await a.$('[data-act=useGreen]');
+  check(!!offered, 'standing on an unassigned green offers it as this hole’s green');
+  if (offered) {
+    await a.tap('[data-act=useGreen]');
+    check(/\d/.test(await text(a, '#center')), 'one tap sets it; distances appear');
+  }
   await ctx3.close();
 
   // --- location denied → test mode, dark ---

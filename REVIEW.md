@@ -209,3 +209,58 @@ Not covered: a physical iPhone, real GPS noise, sunlight readability, and the iO
 | 8 | Architecture & tests | 10 | 10 | — |
 | 9 | Platform API correctness | 10 | 10 | +1 older iOS colour support, tested on WebKit |
 | | **Total** | **100** | **90** | +3 |
+
+
+## Loop 7 — hole stuck after 3; a map that looks like the course
+
+**Reported:** "the app's hole doesn't change after hole 3" and "make the map more real looking —
+compare to the top apps".
+
+**Cause of the stuck hole:** auto-advance only fired at the *next hole's tee*. Azario holes 4–8,
+10–12 and 17 have no tee yet, so from hole 3 on it never moved. Manual ‹ › worked on every hole
+(checked 1→18 in WebKit).
+
+| Fix | Where |
+|---|---|
+| Second rule: you were on green N, then you're 60 m+ from it for 6 s → hole N+1 (works with no tee) | `HoleTracker.swift`, `core.js` (+ tests on real Azario data) |
+| On a hole with no green, standing on an unassigned mapped green for 15 s offers it as this hole's green (one tap); then the rule above works | web |
+
+**Compared with the top apps** (18Birdies, Golfshot, Hole19, Garmin, SwingU — their standard
+features; search results were thin and mostly vendor pages, so this goes by well-known features,
+not a hands-on test):
+
+| Feature they share | Before | Now |
+|---|---|---|
+| Satellite hole view, rotated tee-to-green | ✓ on a real host | ✓ (cleaner: only this hole's green outlined) |
+| Illustrated map when imagery isn't there (Hole19 / Golf Pad style) | flat colour blocks | textured rough, mowing stripes across the line of play, greens with fringe, sand with lip and shadow, water with shoreline, roads, neighbourhoods, buildings, wetland, woods |
+| Drag the target, live you→target→green | tap only | drag ✓ |
+| Layup / distance arcs (Garmin, Golfshot) | — | every 50 yd/m from you ✓ |
+| Hazard distances on the map | chips covered the bunkers | beside each hazard, away from the line, never overlapping |
+| Move the pin (Garmin green view) | — | tap the green in Green view ✓ (menu → reset) |
+| Hole preview when you're not on it | line to your real position, 1,000+ yd chips | measured from the tee ("Tee · reach / carry") |
+| "Plays like" elevation | — | not done: needs elevation data |
+
+Data: course packs for the web gained a `scenery` layer from OSM (boundary, rough, woods, wetland,
+residential, buildings, roads/cart paths); the iOS packs are unchanged.
+
+Verification: WebKit iPhone SE / 15 / 15 Pro Max, with and without web fonts — all checks pass,
+now including drag, pin, and the hole 2 → 3 walk-off with no tee mapped. 16/16 web unit tests,
+55/55 Swift tests.
+
+### Score after loop 7 (web build)
+
+| # | Category | Weight | Score | Δ |
+|---|---|---|---|---|
+| 1 | Distance correctness | 20 | 19 | — |
+| 2 | Glanceability | 15 | 15 | +1 arcs, hazard labels beside hazards, realistic map |
+| 3 | One-handed ergonomics | 10 | 9 | — |
+| 4 | Zero-tap flow | 10 | 10 | +1 hole advances on every hole, green offered automatically |
+| 5 | Offline & resilience | 10 | 7 | — |
+| 6 | Accessibility | 10 | 8 | — |
+| 7 | Battery & performance | 5 | 4 | — |
+| 8 | Architecture & tests | 10 | 10 | — |
+| 9 | Platform API correctness | 10 | 10 | — |
+| | **Total** | **100** | **92** | +2 |
+
+Still open: page loads with no signal (service worker), elevation ("plays like"), and the
+"you're on an unassigned green" prompt in the iOS app.

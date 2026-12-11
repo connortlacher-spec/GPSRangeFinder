@@ -2,26 +2,34 @@ import Foundation
 
 /// Decides which hole the player is on, so the hole changes without a tap.
 ///
-/// Rules (tuned to avoid false advances while putting next to the following tee):
-/// - Advance to hole N+1 when the player is within `teeRadius` of its tee, is not on/next to
-///   green N, and has stayed that way for `dwell` seconds.
-/// - After a manual hole change, auto-advance is paused for `manualOverridePause` seconds.
+/// Two rules, either of which moves to hole N+1 once it has held for `dwell` seconds:
+/// - **Next tee:** the player is within `teeRadius` of one of hole N+1's tees and not on/next to
+///   green N (so putting beside the next tee doesn't advance).
+/// - **Left the green:** the player has been on green N (within `greenVisitRadius` of its centre,
+///   or inside its outline) and is now at least `greenLeaveDistance` from it. This covers holes
+///   whose next tee isn't known yet.
+/// After a manual hole change, auto-advance is paused for `manualOverridePause` seconds.
 public struct HoleTracker: Sendable {
     public var teeRadius: Double = 35
     public var greenExclusion: Double = 22
+    public var greenVisitRadius: Double = 25
+    public var greenLeaveDistance: Double = 60
     public var dwell: TimeInterval = 6
     public var manualOverridePause: TimeInterval = 120
 
     private var candidate: Int?
     private var candidateSince: Date?
     private var pausedUntil: Date?
+    /// The hole whose green the player has stood on.
+    private var visitedGreenOf: Int?
 
     public init() {}
 
     /// Call when the user changes hole by hand.
     public mutating func userSelectedHole(at now: Date) {
         pausedUntil = now.addingTimeInterval(manualOverridePause)
-        candidate = nil; candidateSince = nil
+        reset()
+        visitedGreenOf = nil
     }
 
     /// Returns the hole number to switch to, or nil to stay.
@@ -33,16 +41,22 @@ public struct HoleTracker: Sendable {
         let current = course.holes[idx]
         let next = course.holes[idx + 1]
 
-        guard next.allTees.contains(where: { Geo.distance(player, $0) <= teeRadius }) else { reset(); return nil }
-        if let g = current.green {
-            if Polygon.contains(g.outline, player) || Geo.distance(player, g.center) <= greenExclusion { reset(); return nil }
-        } else if let gc = current.greenCenter, Geo.distance(player, gc) <= greenExclusion {
-            reset(); return nil
+        var onOrBesideGreen = false
+        var leftGreen = false
+        if let gc = current.greenCenter {
+            let d = Geo.distance(player, gc)
+            let inside = current.green.map { Polygon.contains($0.outline, player) } ?? false
+            onOrBesideGreen = inside || d <= greenExclusion
+            if inside || d <= greenVisitRadius { visitedGreenOf = currentHole }
+            leftGreen = visitedGreenOf == currentHole && !inside && d >= greenLeaveDistance
         }
+        let atNextTee = !onOrBesideGreen && next.allTees.contains { Geo.distance(player, $0) <= teeRadius }
 
+        guard atNextTee || leftGreen else { reset(); return nil }
         if candidate != next.number { candidate = next.number; candidateSince = now; return nil }
         if let since = candidateSince, now.timeIntervalSince(since) >= dwell {
             reset()
+            visitedGreenOf = nil
             return next.number
         }
         return nil

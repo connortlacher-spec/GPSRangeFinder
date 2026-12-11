@@ -142,6 +142,32 @@ final class CoursePackTests: XCTestCase {
         XCTAssertEqual(HoleTracker.initialHole(player: forward, course: course), 2)
     }
 
+    func testAutoAdvanceAfterLeavingGreenWhenNextTeeIsUnknown() throws {
+        // Hole 3's tee isn't mapped, so the next-tee rule can't fire after hole 2.
+        let course = try pack("esplanade-at-azario").makeCourse()
+        XCTAssertTrue(try XCTUnwrap(course.hole(3)).allTees.isEmpty)
+        let green = try XCTUnwrap(course.hole(2)?.green)
+        let away = Geo.destination(from: green.center, bearing: 90, meters: 80)
+        let close = Geo.destination(from: green.center, bearing: 90, meters: 40)
+        var tracker = HoleTracker()
+        let t0 = Date(timeIntervalSince1970: 0)
+        // Walking 80 m away without having been on the green: stays on hole 2 (still playing it).
+        XCTAssertNil(tracker.update(player: away, currentHole: 2, course: course, now: t0))
+        XCTAssertNil(tracker.update(player: away, currentHole: 2, course: course, now: t0 + 30))
+        // Putt out, then step just off the green: still hole 2.
+        XCTAssertNil(tracker.update(player: green.center, currentHole: 2, course: course, now: t0 + 60))
+        XCTAssertNil(tracker.update(player: close, currentHole: 2, course: course, now: t0 + 90))
+        // Walk on towards the next tee and stay there: hole 3.
+        XCTAssertNil(tracker.update(player: away, currentHole: 2, course: course, now: t0 + 100))
+        XCTAssertEqual(tracker.update(player: away, currentHole: 2, course: course, now: t0 + 107), 3)
+        // A manual change forgets the green visit.
+        var manual = HoleTracker()
+        _ = manual.update(player: green.center, currentHole: 2, course: course, now: t0)
+        manual.userSelectedHole(at: t0 + 1)
+        XCTAssertNil(manual.update(player: away, currentHole: 2, course: course, now: t0 + 200))
+        XCTAssertNil(manual.update(player: away, currentHole: 2, course: course, now: t0 + 210))
+    }
+
     func testPackCourseRoundTripsThroughCache() throws {
         var course = try pack("esplanade-at-azario").makeCourse()
         course.assignGreen(hole: 4, at: try XCTUnwrap(course.spareGreens?.first?.center))

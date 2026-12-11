@@ -59,7 +59,7 @@ header{background:var(--head);color:#fff;padding:calc(env(safe-area-inset-top) +
 #gps i{width:9px;height:9px;border-radius:50%;background:#9aa;display:block}
 #gps.good i{background:#4ade80}#gps.fair i{background:#facc15}#gps.poor i{background:#f87171}#gps.test i{background:var(--accent)}
 
-#mapWrap{position:relative;background:var(--rough);overflow:hidden;touch-action:none}
+#mapWrap{position:relative;background:#d8d5c7;overflow:hidden;touch-action:none}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block}
 #attr{position:absolute;right:6px;bottom:4px;font-size:10px;color:rgba(255,255,255,.75);text-shadow:0 1px 2px #000;pointer-events:none;text-align:right;max-width:70%}
 #hint{position:absolute;left:10px;right:10px;top:10px;margin:auto;max-width:420px;background:rgba(10,20,12,.86);color:#fff;border-radius:14px;padding:10px 14px;font-size:15px;text-align:center;pointer-events:none}
@@ -136,7 +136,8 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;background:var
   </header>
   <div id="mapWrap">
     <svg id="map" aria-label="Hole map. Tap to measure to a point; swipe sideways to change hole.">
-      <g id="world"><g id="vec"></g><g id="tiles"></g><g id="top"></g></g>
+      <defs id="defs"></defs>
+      <g id="world"><g id="vec"></g><g id="tiles"></g></g>
       <g id="ov"></g>
     </svg>
     <div id="hint" class="hide"></div>
@@ -148,7 +149,7 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;background:var
     <div id="dist">
       <div id="fcb" aria-label="Distances to the green">
         <span class="lab">Back</span><span class="num b" id="dB">—</span>
-        <span class="lab"></span><span><span class="num" id="center">—</span><span id="unit">yd</span></span>
+        <span class="lab" id="clab"></span><span><span class="num" id="center">—</span><span id="unit">yd</span></span>
         <span class="lab">Front</span><span class="num f" id="dF">—</span>
       </div>
       <div id="side"></div>
@@ -321,9 +322,17 @@ function autoAdvance() {
   if (n) { goHole(n, false); toast(`On to hole ${n}`); }
 }
 // iOS may stop sending fixes while you stand still on a tee: keep checking the last good one.
+let onSpare = { id: null, since: 0 };
 setInterval(() => {
   const P = S.player;
-  if (S.course && P && (S.source === 'test' || (P.acc <= 25 && Date.now() - P.ts < 30000))) autoAdvance();
+  if (!S.course || !P) return;
+  if (S.source === 'test' || (P.acc <= 25 && Date.now() - P.ts < 30000)) autoAdvance();
+  // Putting on a mapped green that no hole has yet, on a hole with no green: offer it (one tap).
+  const h = hole();
+  const sg = !h.green && S.course.spareGreens.find(g => RF.contains(g.outline, P));
+  if (!sg) { onSpare = { id: null, since: 0 }; return; }
+  if (onSpare.id !== sg.id) onSpare = { id: sg.id, since: Date.now() };
+  else if (Date.now() - onSpare.since >= 15000 && S.suggest !== sg) { S.suggest = sg; render(); }
 }, 2000);
 
 // ---------- wake lock ----------
@@ -341,7 +350,7 @@ function goHole(n, manual) {
   const holes = S.course.holes;
   n = Math.max(holes[0].number, Math.min(holes.at(-1).number, n));
   if (manual) S.tracker.manual(Date.now());
-  S.hole = n; S.round.hole = n; S.target = null; S.changingGreen = false; S.view = 'hole';
+  S.hole = n; S.round.hole = n; S.target = null; S.changingGreen = false; S.view = 'hole'; S.suggest = null;
   if (S.source === 'test') placeAtTee();
   saveRound();
   fitView();
@@ -395,6 +404,8 @@ function fitView() {
   const a = s * cs, b = s * sn, c = -s * sn, d = s * cs;
   S.M = { a, b, c, d, e: w / 2 - s * cx, f: H / 2 + 8 - s * cy, s, brg };
   $('world').setAttribute('transform', `matrix(${a} ${b} ${c} ${d} ${S.M.e} ${S.M.f})`);
+  const fair = document.getElementById('pFair');
+  if (fair) fair.setAttribute('patternTransform', `rotate(${brg.toFixed(1)})`);
   drawTiles();
 }
 const toS = p => { const v = m2(p), M = S.M; return { x: M.a * v.x + M.c * v.y + M.e, y: M.b * v.x + M.d * v.y + M.f }; };
@@ -406,15 +417,77 @@ function fromS(x, y) {
 }
 
 // ---------- drawing ----------
-const ringPath = ring => ring.length ? 'M' + ring.map(p => { const v = m2(p); return v.x.toFixed(1) + ' ' + v.y.toFixed(1); }).join('L') + 'Z' : '';
+// Illustrated course, drawn in metres: the world group's transform rotates and scales it.
+// Layers bottom to top: land, neighbourhoods, roads, buildings, course (rough), woods,
+// wetland, rough, fairways (mowing stripes), tees, water, bunkers, greens (with fringe).
+const ll = p => (Array.isArray(p) ? { latitude: p[0], longitude: p[1] } : p);
+const ringPath = ring => ring.length ? 'M' + ring.map(p => { const v = m2(ll(p)); return v.x.toFixed(1) + ' ' + v.y.toFixed(1); }).join('L') + 'Z' : '';
+const linePath = line => 'M' + line.map(p => { const v = m2(ll(p)); return v.x.toFixed(1) + ' ' + v.y.toFixed(1); }).join('L');
+
+function noiseURL(base, spread, alpha, size = 96) {
+  // A speckled grass/sand texture, made once on a canvas (data: URLs load everywhere).
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const x = c.getContext('2d'), img = x.createImageData(size, size);
+    for (let i = 0; i < size * size; i++) {
+      const n = (Math.random() - 0.5) * spread;
+      img.data[i * 4] = base[0] + n; img.data[i * 4 + 1] = base[1] + n * 1.2; img.data[i * 4 + 2] = base[2] + n * 0.6;
+      img.data[i * 4 + 3] = alpha;
+    }
+    x.putImageData(img, 0, 0);
+    return c.toDataURL('image/png');
+  } catch { return ''; }
+}
+let texCache = null;
+function textures() {
+  return texCache || (texCache = {
+    rough: noiseURL([79, 132, 58], 34, 255), wood: noiseURL([42, 86, 40], 40, 255),
+    wet: noiseURL([104, 122, 70], 36, 255), fair: noiseURL([255, 255, 255], 60, 26),
+    sand: noiseURL([236, 223, 180], 26, 255),
+  });
+}
+function drawDefs() {
+  const t = textures(), img = (u, w) => u ? `<image href="${u}" width="${w}" height="${w}" preserveAspectRatio="none"/>` : '';
+  $('defs').innerHTML = `
+    <pattern id="pRough" patternUnits="userSpaceOnUse" width="14" height="14"><rect width="14" height="14" fill="#4f843a"/>${img(t.rough, 14)}</pattern>
+    <pattern id="pWood" patternUnits="userSpaceOnUse" width="18" height="18"><rect width="18" height="18" fill="#2a5628"/>${img(t.wood, 18)}</pattern>
+    <pattern id="pWet" patternUnits="userSpaceOnUse" width="16" height="16"><rect width="16" height="16" fill="#687a46"/>${img(t.wet, 16)}</pattern>
+    <pattern id="pFair" patternUnits="userSpaceOnUse" width="24" height="24"><rect width="24" height="12" fill="#72b24c"/><rect y="12" width="24" height="12" fill="#66a543"/>${img(t.fair, 24)}</pattern>
+    <pattern id="pSand" patternUnits="userSpaceOnUse" width="8" height="8"><rect width="8" height="8" fill="#ecdfb4"/>${img(t.sand, 8)}</pattern>
+    <radialGradient id="gGreen" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#97d670"/><stop offset="1" stop-color="#7cc257"/></radialGradient>
+    <linearGradient id="gWater" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#4a87b4"/><stop offset="1" stop-color="#336e9b"/></linearGradient>`;
+}
+
 function drawWorld() {
-  const p = S.pack, sat = S.settings.sat && S.satOK;
-  const layer = (rings, fill, stroke, extra = '') => `<path d="${rings.map(ringPath).join('')}" fill="${fill}" stroke="${stroke}" vector-effect="non-scaling-stroke" ${extra}/>`;
+  const p = S.pack, sc = p.scenery || {};
+  drawDefs();
+  const area = (rings, fill, extra = '') => rings && rings.length ? `<path d="${rings.map(ringPath).join('')}" fill="${fill}" ${extra}/>` : '';
+  const roads = (kinds, w, color) => {
+    const ls = (sc.roads || []).filter(r => kinds.includes(r.kind)).map(r => linePath(r.line)).join('');
+    return ls ? `<path d="${ls}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+  };
   const bunkers = p.hazards.filter(h => h.kind === 'bunker').map(h => h.outline);
   const water = p.hazards.filter(h => h.kind === 'water').map(h => h.outline);
-  $('top').innerHTML = sat ? layer(p.greens.map(g => g.outline), 'none', 'rgba(255,255,255,.55)', 'stroke-width="1"') : '';
-  $('vec').innerHTML = layer(p.fairways, 'var(--fair)', 'none') + layer(p.teeAreas, 'var(--tee)', 'none') + layer(water, 'var(--water)', 'none') +
-      layer(bunkers, 'var(--sand)', 'none') + layer(p.greens.map(g => g.outline), 'var(--green)', 'rgba(255,255,255,.35)', 'stroke-width="1"');
+  const greens = p.greens.map(g => g.outline);
+  const shift = 'transform="translate(1.2 1.2)"';
+  $('vec').innerHTML = [
+    area(sc.residential, '#e3dfd3'),
+    roads(['major'], 15, '#bdb8aa'), roads(['street'], 10, '#c4bfb2'), roads(['service'], 6.5, '#c9c4b7'),
+    roads(['major'], 12, '#fbfaf6'), roads(['street'], 7.5, '#f7f5ef'), roads(['service'], 4.5, '#f3f1ea'),
+    area(sc.buildings, 'rgba(0,0,0,.16)', shift), area(sc.buildings, '#d3cbbb', 'stroke="#b8b0a0" stroke-width=".6"'),
+    area(sc.boundary, 'url(#pRough)'),
+    area(sc.woods, 'url(#pWood)'), area(sc.wetland, 'url(#pWet)'),
+    area(sc.rough, 'url(#pRough)'),
+    roads(['path'], 3, '#e9e5da'),
+    area(p.fairways, 'url(#pFair)', 'stroke="#5a9640" stroke-width=".8"'),
+    area(p.teeAreas, 'url(#pFair)', 'stroke="#4f8a38" stroke-width=".7"'),
+    area(water, 'url(#gWater)', 'stroke="#2f5f86" stroke-width="1.1"'),
+    area(water, 'none', 'stroke="rgba(255,255,255,.22)" stroke-width=".5" transform="translate(-.6 -.6)"'),
+    area(bunkers, 'rgba(90,70,20,.28)', shift),
+    area(bunkers, 'url(#pSand)', 'stroke="#cdb987" stroke-width=".7"'),
+    area(greens, 'none', 'stroke="#5fa346" stroke-width="3.2" stroke-linejoin="round"'),
+    area(greens, 'url(#gGreen)'),
+  ].join('');
   renderAttr();
 }
 function renderAttr() {
@@ -447,7 +520,7 @@ function drawTiles() {
 
 function render() {
   if (!S.course || !S.M) return;
-  const h = hole(), g = h.green, P = S.player, u = unitLabel();
+  const h = hole(), g = playGreen(h), P = S.player, u = unitLabel();
   // header
   $('holeNo').textContent = h.number;
   const yards = h.yards && h.yards[S.settings.tee];
@@ -468,16 +541,29 @@ function render() {
   $('center').classList.toggle('none', !gd);
   $('dB').textContent = gd ? f(gd.back) : '—';
   $('unit').textContent = u;
+  $('clab').textContent = pinOf(h.number) ? 'Pin' : '';
   $('fcb').setAttribute('aria-label', gd ? `Front ${f(gd.front)}, center ${f(gd.center)}, back ${f(gd.back)} ${u}` : 'No distance yet');
 
   // hint over the map
   let hint = '';
   if (!g || S.changingGreen) hint = `Tap hole ${h.number}'s green, then “Set as green”`;
   else if (!P && S.source !== 'test') hint = S.gpsErr || 'Waiting for GPS…';
+  else if (S.view === 'green' && !pinOf(h.number)) hint = 'Tap the green where today’s pin is';
   $('hint').textContent = hint; $('hint').classList.toggle('hide', !hint);
 
   renderSide(h, g, P, gd);
   renderOverlay(h, g, P);
+}
+
+// The green as played today: its outline, with the flag where the golfer put it (green view).
+function pinOf(n) { return S.round.pins && S.round.pins[n]; }
+function playGreen(h) { const g = h.green, p = g && pinOf(h.number); return p ? { ...g, center: p } : g; }
+
+// Where the map measures from: you, when you're on this hole; otherwise its tee (a hole preview).
+function mapOrigin(h, g) {
+  const P = S.player, tee = RF.teeOf(h);
+  if (P && (!g || RF.distance(P, g.center) < 650)) return { at: P, you: true };
+  return tee ? { at: tee, you: false } : P ? { at: P, you: true } : null;
 }
 
 function openShot() { return S.round.shots.find(s => s.hole === S.hole && !s.b); }
@@ -487,17 +573,19 @@ function renderSide(h, g, P, gd) {
   const u = unitLabel(), side = $('side'), test = S.source === 'test';
   let html = '';
   if (S.target) {
-    const toT = P ? RF.distance(P, S.target) : null, tG = g ? RF.distance(S.target, g.center) : null;
+    const o = mapOrigin(h, g), toT = o ? RF.distance(o.at, S.target) : null, tG = g ? RF.distance(S.target, g.center) : null;
     const acts = [];
     if (!g || S.changingGreen) acts.push('<button class="pri" data-act="setGreen">Set as green</button>');
     if (test) acts.push('<button data-act="moveHere">Move me here</button>');
     acts.push('<button data-act="clearTarget">Clear</button>');
-    html = `<div class="row"><span>To target</span><b>${f(toT)}</b></div>` +
+    html = `<div class="row"><span>${o && !o.you ? 'Tee to target' : 'To target'}</span><b>${f(toT)}</b></div>` +
       (tG != null && !S.changingGreen ? `<div class="row"><span>To green</span><b>${f(tG)}</b></div>` : '') +
       `<div class="acts">${acts.join('')}</div>`;
   } else if (!P) {
     html = test ? '<span class="t">Test mode</span><span>Tap the map, then “Move me here”.</span>'
       : `<span class="t">GPS</span><span>${esc(S.gpsErr || 'Finding your position…')}</span><div class="acts"><button data-act="test">Try test mode</button></div>`;
+  } else if (!g && S.suggest) {
+    html = `<span class="t">You’re on a green</span><span>Is it hole ${h.number}’s?</span><div class="acts"><button class="pri" data-act="useGreen">Set as hole ${h.number}’s green</button></div>`;
   } else if (!g) {
     html = '<span class="t">No green yet</span><span>Tap this hole’s green on the map. Mapped greens are outlined; your tap snaps to the nearest one.</span>';
   } else {
@@ -506,13 +594,14 @@ function renderSide(h, g, P, gd) {
     const os = openShot(), ls = lastShot();
     if (os) parts.push(`<div class="row"><span>Shot ${S.round.shots.filter(s => s.hole === S.hole).length}</span><b>${f(RF.distance(os.a, P))}</b></div>`);
     else if (ls) parts.push(`<div class="row"><span>Last shot</span><b>${f(RF.distance(ls.a, ls.b))}</b></div>`);
-    const hz = RF.hazardDistances(P, g.center, h.hazards).slice(0, os || ls ? 2 : 3);
+    const o = mapOrigin(h, g), from = o ? o.at : P;
+    const hz = RF.hazardDistances(from, g.center, h.hazards).slice(0, os || ls ? 2 : 3);
     for (const x of hz) {
       const col = x.hazard.kind === 'water' ? 'var(--water)' : '#d8c27a';
       const name = (x.hazard.kind === 'water' ? 'Water' : 'Bunker') + (x.side === 'C' ? '' : x.side === 'L' ? ' L' : ' R');
       parts.push(`<div class="row"><span><i class="hz" style="background:${col}"></i>${name}</span><span><b>${f(x.reach)}</b><span class="rc"> / ${f(x.carry)}</span></span></div>`);
     }
-    if (hz.length) parts.splice(parts.length - hz.length, 0, '<span class="t">Reach / carry</span>');
+    if (hz.length) parts.splice(parts.length - hz.length, 0, `<span class="t">${o && !o.you ? 'Tee · ' : ''}Reach / carry</span>`);
     if (!parts.length) parts.push('<span class="t">Clear to the green</span><span>No mapped bunkers or water ahead.</span>');
     html = parts.join('');
   }
@@ -526,8 +615,15 @@ $('side').addEventListener('click', e => {
   if (act === 'clearTarget') S.target = null;
   if (act === 'moveHere') { S.player = { latitude: S.target.latitude, longitude: S.target.longitude, acc: 0 }; S.target = null; autoAdvance(); }
   if (act === 'test') enterTestMode(false);
+  if (act === 'useGreen' && S.suggest) {
+    RF.assignGreen(S.course, S.hole, S.suggest.center);
+    saveSetup(); S.suggest = null;
+    toast(`Green saved for hole ${S.hole}`);
+    fitView();
+  }
   if (act === 'setGreen') {
     const gr = RF.assignGreen(S.course, S.hole, S.target);
+    if (S.round.pins) delete S.round.pins[S.hole];
     saveSetup();
     S.target = null; S.changingGreen = false;
     toast(gr.id ? `Green saved for hole ${S.hole}` : `Green point saved for hole ${S.hole}`);
@@ -539,80 +635,134 @@ $('side').addEventListener('click', e => {
 function saveSetup() { store.set('setup.' + S.pack.id, RF.exportSetup(S.course, S.pack)); }
 
 function renderOverlay(h, g, P) {
-  const out = [], u = unitLabel();
-  const pt = p => toS(p);
-  const chip = (q, text, cls) => {
-    const w = text.length * 9 + 16;
-    return `<g transform="translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})"><rect x="${-w / 2}" y="-14" width="${w}" height="28" rx="14" fill="${cls === 'acc' ? 'var(--accent)' : 'rgba(10,20,12,.85)'}"/><text text-anchor="middle" y="6" font-family="Barlow Semi Condensed,system-ui" font-weight="700" font-size="18" fill="${cls === 'acc' ? '#14281a' : '#fff'}">${esc(text)}</text></g>`;
+  const out = [], pt = toS, F = n => n.toFixed(1);
+  const halo = 'stroke="rgba(0,0,0,.55)" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round"';
+  const chip = (q, text, kind) => {
+    const w = text.length * 9 + (kind === 'hz' ? 22 : 16), dot = kind === 'hz' ? 8 : 0;
+    const bg = kind === 'acc' ? 'var(--accent)' : kind === 'hz' ? 'rgba(255,255,255,.94)' : 'rgba(12,22,14,.86)';
+    const fg = kind === 'dark' ? '#fff' : '#14281a';
+    return `<g transform="translate(${F(q.x)} ${F(q.y)})"><rect x="${-w / 2}" y="-13" width="${w}" height="26" rx="13" fill="${bg}" filter="url(#sh)"/>` +
+      `<text x="${dot / 2}" text-anchor="middle" y="6" font-family="Barlow Semi Condensed,system-ui" font-weight="700" font-size="17" fill="${fg}">${esc(text)}</text></g>`;
   };
-  // spare greens to pick from when setting a green
-  if (!g || S.changingGreen) {
-    const ring = r => 'M' + r.map(p => { const q = pt(p); return q.x.toFixed(1) + ' ' + q.y.toFixed(1); }).join('L') + 'Z';
+  const ringS = r => 'M' + r.map(p => { const q = pt(p); return F(q.x) + ' ' + F(q.y); }).join('L') + 'Z';
+  out.push('<defs><filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-opacity=".35"/></filter></defs>');
+
+  // picking this hole's green: unassigned greens glow
+  if (!h.green || S.changingGreen) {
     const cand = S.course.spareGreens.filter(x => x.outline.length);
-    out.push(`<path d="${cand.map(x => ring(x.outline)).join('')}" fill="rgba(255,210,31,.18)" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>`);
+    out.push(`<path d="${cand.map(x => ringS(x.outline)).join('')}" fill="rgba(255,210,31,.22)" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="7 5"/>`);
   }
-  if (g) {
-    if (g.outline.length) out.push(`<path d="M${g.outline.map(p => { const q = pt(p); return q.x.toFixed(1) + ' ' + q.y.toFixed(1); }).join('L')}Z" fill="none" stroke="#fff" stroke-width="2.5"/>`);
-    const c = pt(g.center);
-    out.push(`<line x1="${c.x}" y1="${c.y}" x2="${c.x}" y2="${c.y - 30}" stroke="#fff" stroke-width="2.5"/><path d="M${c.x} ${c.y - 30}l16 6-16 6z" fill="#e53935"/><circle cx="${c.x}" cy="${c.y}" r="3.5" fill="#fff"/>`);
-  }
-  const tee = RF.teeOf(h);
-  if (tee && (!P || RF.distance(P, tee) > 15)) {
-    const q = pt(tee);
-    out.push(`<rect x="${q.x - 6}" y="${q.y - 6}" width="12" height="12" rx="3" fill="#fff" stroke="#14281a" stroke-width="2"/>`);
-  }
-  // hazard chips (reach) on the map
-  if (P && g && !S.target && S.view === 'hole') {
-    const placed = [];
-    for (const x of RF.hazardDistances(P, g.center, h.hazards).slice(0, 5)) {
-      const q = pt(RF.mean(x.hazard.outline));
-      if (placed.some(o => Math.abs(o.x - q.x) < 52 && Math.abs(o.y - q.y) < 32)) continue;
-      placed.push(q);
-      out.push(chip(q, f(x.reach), ''));
+  if (h.green && h.green.outline.length) out.push(`<path d="${ringS(h.green.outline)}" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="1.6"/>`);
+
+  const dest = S.target || (g && g.center);
+  const origin = mapOrigin(h, g), O = origin && origin.at;
+  const chips = [], hzOut = [];  // label boxes already placed; hazard labels (drawn last)
+  // hazards ahead: reach distance beside each hazard
+  if (O && g && S.view === 'hole' && !S.target) {
+    for (const x of RF.hazardDistances(O, g.center, h.hazards).slice(0, 5)) {
+      // beside the hazard, on the side away from the line of play, so the label never hides it
+      const sp = x.hazard.outline.map(pt), xs = sp.map(v => v.x), ys = sp.map(v => v.y);
+      const label = RF.fmt(x.reach, S.settings.unit), half = (label.length * 9 + 22) / 2;
+      const right = x.side !== 'L';
+      const q = { x: right ? Math.max(...xs) + half + 6 : Math.min(...xs) - half - 6, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+      if (chips.some(o => Math.abs(o.x - q.x) < 2 * half + 4 && Math.abs(o.y - q.y) < 28)) continue;
+      chips.push(q);
+      const col = x.hazard.kind === 'water' ? '#2f7fc4' : '#c9a85a';
+      hzOut.push(chip(q, RF.fmt(x.reach, S.settings.unit), 'hz').replace('<text', `<circle cx="${-(RF.fmt(x.reach, S.settings.unit).length * 9 + 22) / 2 + 10}" cy="0" r="4" fill="${col}"/><text`));
     }
   }
-  // lines and labels
-  if (P) {
-    const p = pt(P), dest = S.target || (g && g.center);
-    if (dest) {
-      const t = pt(dest);
-      out.push(`<line x1="${p.x}" y1="${p.y}" x2="${t.x}" y2="${t.y}" stroke="#fff" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round"/>`);
-      if (S.target && g && !S.changingGreen) {
-        const c = pt(g.center);
-        out.push(`<line x1="${t.x}" y1="${t.y}" x2="${c.x}" y2="${c.y}" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round"/>`);
-        out.push(chip({ x: (t.x + c.x) / 2, y: (t.y + c.y) / 2 }, f(RF.distance(S.target, g.center)), ''));
+  // distance arcs every 50 yd (or m) between you and where you're aiming, as on a GPS watch
+  if (O && dest && S.view === 'hole') {
+    const D = RF.distance(O, dest), b = RF.bearing(O, dest), step = S.settings.unit === 'm' ? 50 : 50 * RF.YD;
+    for (let k = 2, n = 0; k * step < D - 18 && n < 5; k++, n++) {
+      const r = k * step, arc = [];
+      for (let a = -20; a <= 20; a += 4) arc.push(pt(RF.destination(O, b + a, r)));
+      out.push(`<path d="M${arc.map(q => F(q.x) + ' ' + F(q.y)).join('L')}" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="3"/><path d="M${arc.map(q => F(q.x) + ' ' + F(q.y)).join('L')}" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="1.4"/>`);
+      // label at the right end of the arc, else the left, else none (hazard labels come first)
+      const free = q => !chips.some(o => Math.abs(o.x - q.x) < 60 && Math.abs(o.y - q.y) < 26);
+      const R_ = { x: arc.at(-1).x + 20, y: arc.at(-1).y }, L_ = { x: arc[0].x - 20, y: arc[0].y };
+      const spot = free(R_) ? R_ : free(L_) ? L_ : null;
+      if (spot) {
+        chips.push(spot);
+        out.push(`<text x="${F(spot.x)}" y="${F(spot.y + 5)}" text-anchor="middle" font-family="Barlow Semi Condensed,system-ui" font-weight="600" font-size="14" fill="#fff" ${halo}>${k * 50}</text>`);
       }
-      if (S.target) out.push(chip({ x: (p.x + t.x) / 2, y: (p.y + t.y) / 2 }, f(RF.distance(P, S.target)), 'acc'));
     }
-    const os = openShot();
-    if (os) { const a = pt(os.a); out.push(`<line x1="${a.x}" y1="${a.y}" x2="${p.x}" y2="${p.y}" stroke="var(--accent)" stroke-width="3"/><circle cx="${a.x}" cy="${a.y}" r="5" fill="var(--accent)"/>`); }
-    const accR = Math.min(P.acc * S.M.s, 120);
-    if (accR > 10) out.push(`<circle cx="${p.x}" cy="${p.y}" r="${accR}" fill="rgba(47,140,255,.18)" stroke="rgba(47,140,255,.6)"/>`);
-    out.push(`<circle cx="${p.x}" cy="${p.y}" r="10" fill="var(--you)" stroke="#fff" stroke-width="3"/>`);
   }
-  if (S.target) {
+  // tee box
+  const tee = RF.teeOf(h);
+  if (tee && (!origin || !origin.you || RF.distance(P, tee) > 15)) { const q = pt(tee); out.push(`<rect x="${F(q.x - 5)}" y="${F(q.y - 5)}" width="10" height="10" rx="2.5" fill="#fff" stroke="#14281a" stroke-width="2"/>`); }
+
+  // line of play, you → target → flag
+  if (O && dest) {
+    const p = pt(O), t = pt(dest);
+    const seg = (a, z, col) => `<line x1="${F(a.x)}" y1="${F(a.y)}" x2="${F(z.x)}" y2="${F(z.y)}" stroke="rgba(0,0,0,.35)" stroke-width="4.5" stroke-linecap="round"/><line x1="${F(a.x)}" y1="${F(a.y)}" x2="${F(z.x)}" y2="${F(z.y)}" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
+    out.push(seg(p, t, '#fff'));
+    if (S.target && g && !S.changingGreen) { const c = pt(g.center); out.push(seg(t, c, 'var(--accent)')); }
+  }
+  out.push(...hzOut);
+  // flag
+  if (g) {
+    const c = pt(g.center);
+    out.push(`<ellipse cx="${F(c.x + 3)}" cy="${F(c.y + 1)}" rx="5" ry="2" fill="rgba(0,0,0,.3)"/><line x1="${F(c.x)}" y1="${F(c.y)}" x2="${F(c.x)}" y2="${F(c.y - 30)}" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M${F(c.x)} ${F(c.y - 30)}l17 6.5-17 6.5z" fill="#e53935" stroke="#9e1b17" stroke-width=".8"/><circle cx="${F(c.x)}" cy="${F(c.y)}" r="3" fill="#fff"/>`);
+  }
+  // you
+  if (P) {
+    const p = pt(P), os = openShot();
+    if (os) { const a = pt(os.a); out.push(`<line x1="${F(a.x)}" y1="${F(a.y)}" x2="${F(p.x)}" y2="${F(p.y)}" stroke="var(--accent)" stroke-width="3" stroke-dasharray="1 6" stroke-linecap="round"/><circle cx="${F(a.x)}" cy="${F(a.y)}" r="5" fill="var(--accent)" stroke="#14281a" stroke-width="1.5"/>`); }
+    const accR = Math.min(P.acc * S.M.s, 120);
+    if (accR > 12) out.push(`<circle cx="${F(p.x)}" cy="${F(p.y)}" r="${F(accR)}" fill="rgba(47,140,255,.16)" stroke="rgba(47,140,255,.55)"/>`);
+    out.push(`<circle cx="${F(p.x)}" cy="${F(p.y)}" r="11" fill="var(--you)" stroke="#fff" stroke-width="3" filter="url(#sh)"/>`);
+  }
+  // target (drag it to move)
+  if (S.target && O) {
+    const t = pt(S.target), p = pt(O);
+    out.push(`<circle cx="${F(t.x)}" cy="${F(t.y)}" r="15" fill="rgba(255,210,31,.18)" stroke="var(--accent)" stroke-width="3" filter="url(#sh)"/><circle cx="${F(t.x)}" cy="${F(t.y)}" r="3" fill="var(--accent)"/>`);
+    out.push(chip({ x: (p.x + t.x) / 2, y: (p.y + t.y) / 2 }, RF.fmt(RF.distance(O, S.target), S.settings.unit), 'acc'));
+    if (g && !S.changingGreen) { const c = pt(g.center); out.push(chip({ x: (t.x + c.x) / 2, y: (t.y + c.y) / 2 }, RF.fmt(RF.distance(S.target, g.center), S.settings.unit), 'dark')); }
+  } else if (S.target) {
     const t = pt(S.target);
-    out.push(`<circle cx="${t.x}" cy="${t.y}" r="13" fill="none" stroke="var(--accent)" stroke-width="3"/><path d="M${t.x - 20} ${t.y}h12M${t.x + 8} ${t.y}h12M${t.x} ${t.y - 20}v12M${t.x} ${t.y + 8}v12" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>`);
+    out.push(`<circle cx="${F(t.x)}" cy="${F(t.y)}" r="15" fill="rgba(255,210,31,.18)" stroke="var(--accent)" stroke-width="3"/><circle cx="${F(t.x)}" cy="${F(t.y)}" r="3" fill="var(--accent)"/>`);
   }
   $('ov').innerHTML = out.join('');
 }
 
-// ---------- map gestures: tap = target, horizontal swipe = change hole ----------
+// ---------- map gestures ----------
+// tap = target · drag the target to move it · horizontal swipe = change hole
+// green view: tap the green to put the flag where it is today
 {
-  let down = null;
+  let down = null, drag = false, raf = 0;
   const map = $('map');
-  map.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: Date.now() }; });
+  const local = e => { const r = map.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  map.addEventListener('pointerdown', e => {
+    down = { x: e.clientX, y: e.clientY, t: Date.now() };
+    drag = false;
+    if (S.target && S.M) {
+      const q = toS(S.target), l = local(e);
+      if (Math.hypot(q.x - l.x, q.y - l.y) < 36) { drag = true; try { map.setPointerCapture(e.pointerId); } catch {} }
+    }
+  });
+  map.addEventListener('pointermove', e => {
+    if (!drag || !S.M) return;
+    const l = local(e);
+    S.target = fromS(l.x, l.y);
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); });
+  });
   map.addEventListener('pointerup', e => {
     if (!down || !S.M) return;
-    const dx = e.clientX - down.x, dy = e.clientY - down.y;
-    const d0 = down; down = null;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y, d0 = down;
+    down = null;
+    if (drag) { drag = false; render(); return; }
     if (Math.abs(dx) > 60 && Math.abs(dx) > 1.6 * Math.abs(dy) && Date.now() - d0.t < 700) { goHole(S.hole + (dx < 0 ? 1 : -1), true); return; }
     if (Math.hypot(dx, dy) > 12) return;
-    const r = map.getBoundingClientRect();
-    S.target = fromS(e.clientX - r.left, e.clientY - r.top);
+    const l = local(e), at = fromS(l.x, l.y), h = hole();
+    if (S.view === 'green' && h.green && (RF.contains(h.green.outline, at) || RF.distance(at, h.green.center) < 4)) {
+      (S.round.pins || (S.round.pins = {}))[h.number] = { latitude: at.latitude, longitude: at.longitude };
+      saveRound(); toast('Pin moved'); render(); return;
+    }
+    S.target = at;
     render();
   });
-  map.addEventListener('pointercancel', () => { down = null; });
+  map.addEventListener('pointercancel', () => { down = null; drag = false; });
 }
 $('viewBtn').onclick = () => { S.view = S.view === 'green' ? 'hole' : 'green'; fitView(); render(); };
 new ResizeObserver(() => { if (S.course) { fitView(); render(); } }).observe($('mapWrap'));
@@ -669,6 +819,7 @@ function renderMenu() {
     ${tees ? `<div class="sel"><span>Tees</span><select id="selTee">${tees}</select></div>` : ''}
     <button data-m="sat" ${S.satOK ? '' : 'disabled'}>Satellite imagery <span>${S.satOK === false ? 'Unavailable here' : S.settings.sat ? 'On' : 'Off'}</span></button>
     <button data-m="green">${h.green ? 'Change this hole’s green' : 'Set this hole’s green'} <span>Hole ${h.number}</span></button>
+    ${pinOf(h.number) ? `<button data-m="resetPin">Reset pin to centre <span>Hole ${h.number}</span></button>` : ''}
     ${h.green ? `<button data-m="clearGreen">Clear this hole’s green <span>Hole ${h.number}</span></button>` : ''}
     <button data-m="mode">${test ? 'Use live GPS' : 'Test mode'} <span>${test ? 'Back to your real position' : 'Place yourself by tapping'}</span></button>
     <button data-m="copy">Copy my course setup <span>Greens and tees you added</span></button>
@@ -690,7 +841,8 @@ $('menuSheet').addEventListener('click', e => {
   if (k === 'sat') { S.settings.sat = !S.settings.sat; saveSettings(); drawWorld(); drawTiles(); renderMenu(); return; }
   dlg.close();
   if (k === 'green') { S.changingGreen = true; S.view = 'hole'; S.target = null; toast('Tap the green on the map'); fitView(); }
-  if (k === 'clearGreen') { RF.clearGreen(S.course, S.hole); saveSetup(); fitView(); }
+  if (k === 'resetPin') { delete S.round.pins[S.hole]; saveRound(); }
+  if (k === 'clearGreen') { if (S.round.pins) delete S.round.pins[S.hole]; RF.clearGreen(S.course, S.hole); saveSetup(); fitView(); }
   if (k === 'mode') {
     if (S.source === 'test') { S.source = null; S.player = null; S.gpsErr = null; startGPS(); toast('Using live GPS'); }
     else enterTestMode(false);

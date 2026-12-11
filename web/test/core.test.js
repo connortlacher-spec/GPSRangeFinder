@@ -153,6 +153,24 @@ test('auto-advance after 6 s at the next tee, paused after manual change', () =>
   assert.equal(RF.tracker().update(tee2, 2, c, 0), null);
 });
 
+test('auto-advance after leaving the green when the next tee is unknown', () => {
+  const c = RF.courseFromPack(pack('esplanade-at-azario'));
+  assert.equal(RF.holeOf(c, 3).teeBoxes.length, 0);
+  const g = RF.holeOf(c, 2).green;
+  const away = RF.destination(g.center, 90, 80), close = RF.destination(g.center, 90, 40);
+  const t = RF.tracker();
+  assert.equal(t.update(away, 2, c, 0), null);          // not been on the green yet
+  assert.equal(t.update(away, 2, c, 30000), null);
+  assert.equal(t.update(g.center, 2, c, 60000), null);  // putting
+  assert.equal(t.update(close, 2, c, 90000), null);     // just off the green
+  assert.equal(t.update(away, 2, c, 100000), null);
+  assert.equal(t.update(away, 2, c, 107000), 3);
+  const m = RF.tracker();
+  m.update(g.center, 2, c, 0); m.manual(1000);
+  assert.equal(m.update(away, 2, c, 200000), null);
+  assert.equal(m.update(away, 2, c, 210000), null);
+});
+
 test('initial hole is picked from the nearest tee', () => {
   const c = RF.courseFromPack(pack('esplanade-at-azario'));
   assert.equal(RF.initialHole(RF.holeOf(c, 14).teeBoxes[0], c), 14);

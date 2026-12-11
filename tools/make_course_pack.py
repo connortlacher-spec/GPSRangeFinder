@@ -84,6 +84,8 @@ def build(cfg, data):
         elif g in HAZARD or t.get("natural") == "water":
             hazards.append({"id": f"way/{e['id']}#0", "kind": HAZARD.get(g, "water"), "outline": [pt(p) for p in r]})
 
+    scenery = build_scenery(els, ways, ring)
+
     holes = []
     for number, par, hcp, yards in cfg["scorecard"]:
         h = {"number": number, "par": par, "handicap": hcp, "yards": yards}
@@ -108,7 +110,49 @@ def build(cfg, data):
         # Drawing-only layers for the web app; the iOS decoder ignores them.
         "fairways": fairways,
         "teeAreas": tees,
+        "scenery": scenery,
     }
+
+
+ROADS = {"motorway": "major", "trunk": "major", "primary": "major", "secondary": "major", "tertiary": "major",
+         "unclassified": "street", "residential": "street", "service": "service",
+         "footway": "path", "path": "path", "cycleway": "path", "track": "path"}
+
+
+def build_scenery(els, ways, ring):
+    """What surrounds the golf features, so the web map can draw the hole the way it looks:
+    course boundary, rough, woods, wetland, neighbourhoods, buildings, roads and cart paths.
+    Drawing only (web app); 6 decimals (~0.1 m) to keep the file small."""
+    sp = lambda r: [[round(p[0], 6), round(p[1], 6)] for p in r]
+    out = {k: [] for k in ("boundary", "rough", "woods", "wetland", "residential", "buildings")}
+    out["roads"] = []
+
+    def area_kind(t):
+        if t.get("leisure") == "golf_course": return "boundary"
+        if t.get("golf") == "rough": return "rough"
+        if t.get("natural") == "wood" or t.get("landuse") == "forest": return "woods"
+        if t.get("natural") in ("wetland", "scrub"): return "wetland"
+        if t.get("landuse") == "residential": return "residential"
+        if "building" in t: return "buildings"
+        return None
+
+    for e in els:
+        t = e.get("tags", {})
+        k = area_kind(t)
+        if e["type"] == "relation" and k:
+            for m in e.get("members", []):
+                if m["type"] == "way" and m.get("role") != "inner" and m["ref"] in ways:
+                    r = ring(ways[m["ref"]])
+                    if len(r) >= 3: out[k].append(sp(r))
+        elif e["type"] == "way":
+            r = ring(e)
+            hw = t.get("highway")
+            if t.get("golf") == "cartpath" or (hw in ROADS and t.get("area") != "yes"):
+                if len(r) >= 2:
+                    out["roads"].append({"kind": "path" if t.get("golf") == "cartpath" else ROADS[hw], "line": sp(r)})
+            elif k and len(r) >= 3:
+                out[k].append(sp(r))
+    return out
 
 
 def main():
@@ -120,9 +164,12 @@ def main():
         pack = build(cfg, data)
         for out_dir in (OUT, WEB_OUT):
             os.makedirs(out_dir, exist_ok=True)
-            json.dump(pack, open(os.path.join(out_dir, cfg["file"]), "w"), separators=(",", ":"))
+            # The iOS app draws with Apple's map underneath; scenery is for the web map only.
+            body = pack if out_dir == WEB_OUT else {k: v for k, v in pack.items() if k != "scenery"}
+            json.dump(body, open(os.path.join(out_dir, cfg["file"]), "w"), separators=(",", ":"))
         mapped = sum(1 for h in pack["holes"] if "green" in h)
-        print(f"{cfg['file']}: {mapped}/18 holes mapped, {len(pack['greens'])} greens, {len(pack['hazards'])} hazards")
+        sc = ", ".join(f"{len(v)} {k}" for k, v in pack["scenery"].items())
+        print(f"{cfg['file']}: {mapped}/18 holes mapped, {len(pack['greens'])} greens, {len(pack['hazards'])} hazards; scenery: {sc}")
 
 
 if __name__ == "__main__":
