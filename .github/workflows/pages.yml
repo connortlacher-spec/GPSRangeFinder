@@ -2,9 +2,10 @@ name: Deploy web app to GitHub Pages
 
 # Publishes web/ (the Safari version) to https://<owner>.github.io/<repo>/.
 # One-time setup: Settings → Pages → Source: "GitHub Actions".
+# Only main may deploy: the github-pages environment rejects every other branch.
 on:
   push:
-    branches: [main, claude/nifty-ride-ifmf0o]
+    branches: [main]
     paths: ['web/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
