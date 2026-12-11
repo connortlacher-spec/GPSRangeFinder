@@ -97,18 +97,18 @@ async function run(browser, name, base) {
   await p.touchscreen.tap(mb.x + mb.width / 2, mb.y + mb.height * 0.45);
   await p.waitForTimeout(200);
   const side = await text(p, '#side');
-  check(/To target \d+/.test(side) && /To green \d+/.test(side), `tap sets a target (${side})`);
+  check(/To target .*?\d+ To green/.test(side) && /To green \d+/.test(side), `tap sets a target (${side})`);
   await layout(p, 'target');
   await shot(p, `${name}-target`);
   // drag the target 80 pt up the hole
-  const before = Number((await text(p, '#side')).match(/To target (\d+)/)[1]);
+  const before = Number((await text(p, '#side')).match(/To target .*?(\d+) To green/)[1]);
   await p.evaluate(({ x, y }) => {
     const m = document.getElementById('map');
     const ev = (type, yy) => m.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: yy, pointerType: 'touch', isPrimary: true, pointerId: 7, bubbles: true }));
     ev('pointerdown', y); ev('pointermove', y - 40); ev('pointermove', y - 80); ev('pointerup', y - 80);
   }, { x: mb.x + mb.width / 2, y: mb.y + mb.height * 0.45 });
   await p.waitForTimeout(250);
-  const after = Number((await text(p, '#side')).match(/To target (\d+)/)[1]);
+  const after = Number((await text(p, '#side')).match(/To target .*?(\d+) To green/)[1]);
   check(after > before + 15, `dragging the target moves it (${before} → ${after})`);
   await p.tap('[data-act=clearTarget]');
 
@@ -144,8 +144,16 @@ async function run(browser, name, base) {
   const dlgFits = await p.evaluate(() => { const r = document.querySelector('#scoreDlg').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 0.5; });
   check(dlgFits, 'scorecard sheet fits the screen');
   await shot(p, `${name}-score`);
-  await p.tap('[data-s=close]');
-  check((await text(p, '#scoreBtn')) === 'Score 4', 'score shows on the bar');
+  await p.tap('[data-s=set][data-v="5"]');
+  check((await text(p, '#scoreSheet .step .v')) === '5', 'quick chip sets the score (Bogey = 5)');
+  await p.tap('[data-s=set][data-v="4"]');
+  // tap hole 7 on the card: edit it there, and jump to it
+  await p.tap('[data-s=pick][data-n="7"]');
+  check((await text(p, '#scoreSheet h2')).startsWith('Hole 7'), 'tapping a hole on the card edits that hole');
+  await p.tap('[data-s=go]');
+  check((await text(p, '#holeNo')) === '7', '“Go to hole” jumps the map to it');
+  await p.tap('#prev'); for (let i = 0; i < 5; i++) await p.tap('#prev');
+  check((await text(p, '#holeNo')) === '1' && (await text(p, '#scoreBtn')) === 'Score 4', 'score shows on the bar');
 
   // mark shot, then walk 150 m
   await p.tap('#shotBtn');
@@ -153,7 +161,17 @@ async function run(browser, name, base) {
   await ctx.setGeolocation(walk);
   await p.waitForTimeout(1200);
   const s2 = await text(p, '#side');
-  check(/Shot 1 \d+/.test(s2) && Number(s2.match(/Shot 1 (\d+)/)[1]) > 100, `live shot distance (${s2.slice(0, 40)})`);
+  check(/Shot 1 Undo \d+/.test(s2) && Number(s2.match(/Shot 1 Undo (\d+)/)[1]) > 100, `live shot distance (${s2.slice(0, 40)})`);
+  const cNow = Number(await text(p, '#center'));
+  if (cNow <= 240) check(/Club to centre \S+/.test(s2), `club tip for ${cNow} yd (${s2.slice(0, 60)})`);
+  await layout(p, 'shot + club');
+  await shot(p, `${name}-shot`);
+  await p.tap('[data-act=undo]');
+  check(!/Shot 1/.test(await text(p, '#side')), 'undo removes the shot');
+  // my bag: set a 7 iron distance and see it used
+  await p.tap('#menuBtn'); await p.tap('[data-m=bag]');
+  check((await p.$$('[data-club]')).length === 13, 'my bag lists the clubs');
+  await p.tap('[data-m=bagDone]'); await p.tap('[data-m=close]');
 
   check(!errs.length, `no page errors ${errs.join(' | ')}`);
   await ctx.close();
@@ -178,6 +196,17 @@ async function run(browser, name, base) {
   await ctx3.setGeolocation({ latitude: green2.latitude, longitude: green2.longitude + 0.0009, accuracy: 4 }); // ~90 m east
   await a.waitForFunction(() => document.getElementById('holeNo').textContent === '3', null, { timeout: 15000 }).catch(() => {});
   check((await text(a, '#holeNo')) === '3', 'after putting out on 2 and walking off, moves to hole 3 (next tee unknown)');
+  // leaving a played hole asks for its score, one tap
+  const qs = await a.isVisible('#qs');
+  check(qs && /Hole 2/.test(await text(a, '#qs')), 'leaving hole 2 asks for its score');
+  await shot(a, `${name}-quickscore`);
+  if (qs) {
+    await a.tap('#qs [data-q]:not([data-q=x]):not([data-q=more]) >> nth=1');
+    check(!(await a.isVisible('#qs')), 'one tap scores it and the prompt goes');
+    await a.tap('#scoreBtn');
+    check(/\d/.test(await a.innerText('.card tr:nth-child(3) td:nth-child(3)')), 'quick score is on the card');
+    await a.tap('[data-s=close]');
+  }
   // hole 3 has no green yet: putting on an unassigned mapped green offers it as hole 3's
   await ctx3.setGeolocation({ ...spare, accuracy: 4 });
   await a.waitForSelector('[data-act=useGreen]', { timeout: 25000 }).catch(() => {});
@@ -199,8 +228,11 @@ async function run(browser, name, base) {
   await q.waitForTimeout(2000);
   check((await text(q, '#gps')) === 'Test', 'location denied → test mode');
   check(/\d/.test(await text(q, '#center')), 'test mode shows distances from the tee');
-  const bg = await q.evaluate(() => getComputedStyle(document.getElementById('panel')).backgroundColor);
-  check(bg === 'rgb(14, 21, 16)', `dark panel colour (${bg})`);
+  const panelBg = () => q.evaluate(() => getComputedStyle(document.getElementById('panel')).backgroundColor);
+  check((await panelBg()) === 'rgb(255, 255, 255)', 'bright display is the default, even with the phone in dark mode');
+  await q.tap('#menuBtn'); await q.tap('[data-m=bright]'); await q.tap('[data-m=close]');
+  const bg = await panelBg();
+  check(bg === 'rgb(14, 21, 16)', `bright off follows the phone: dark panel colour (${bg})`);
   await layout(q, 'dark/test');
   // place yourself 100 m short of hole 1 green
   const mb2 = await q.locator('#map').boundingBox();

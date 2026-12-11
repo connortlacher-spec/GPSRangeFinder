@@ -277,6 +277,13 @@
     const hole = holeOf(course, number);
     if (!hole || hole.teeBoxes.length) return false;
     if (hole.green && distance(p, hole.green.center) < 60) return false;
+    // Nor one marked away from the hole (in the car park, at home): a tee is within 650 m of its green,
+    // and a hole with no green yet must at least be on the course.
+    if (hole.green && distance(p, hole.green.center) > 650) return false;
+    if (!hole.green) {
+      const greens = course.spareGreens.concat(course.holes.map(h => h.green).filter(Boolean));
+      if (!greens.some(g => distance(p, g.center) <= 700)) return false;
+    }
     hole.teeBoxes = [p];
     rebuild(course, hole);
     return true;
@@ -364,11 +371,57 @@
     return best ? best.n : first;
   }
 
+  // ---------- caddie helpers ----------
+  // Typical amateur carry distances, yards. The golfer edits these in the app.
+  const DEFAULT_BAG = [
+    ['Driver', 230], ['3 wood', 210], ['5 wood', 195], ['4 hybrid', 185], ['5 iron', 175], ['6 iron', 165],
+    ['7 iron', 155], ['8 iron', 145], ['9 iron', 135], ['PW', 125], ['GW', 110], ['SW', 90], ['LW', 70],
+  ].map(([name, yd]) => ({ name, yd }));
+
+  // The club that carries at least this far (with a little slack), or null when nothing sensible fits.
+  function clubFor(meters, bag) {
+    const yd = meters / YD, clubs = (bag || []).filter(c => c.yd > 0).sort((a, b) => a.yd - b.yd);
+    if (!clubs.length || !isFinite(yd)) return null;
+    if (yd < clubs[0].yd * 0.6) return null;                 // a chip or a putt: no club tip
+    if (yd > clubs.at(-1).yd + 15) return null;              // out of reach: lay up
+    return (clubs.find(c => c.yd >= yd - 4) || clubs.at(-1)).name;
+  }
+
+  // Steady GPS: blend a fix into the last position when it lies inside the noise; jump when you really moved.
+  function smoothFix(prev, fix, now) {
+    if (!prev || prev.acc === 0 || now - (prev.ts || 0) > 10000) return fix;
+    const d = distance(prev, fix), gate = Math.max(fix.acc || 0, 5);
+    if (d > gate) return fix;
+    const k = Math.min(0.9, Math.max(0.25, d / gate));       // farther inside the gate = trust the new fix more
+    return { ...fix, latitude: prev.latitude + (fix.latitude - prev.latitude) * k, longitude: prev.longitude + (fix.longitude - prev.longitude) * k };
+  }
+
+  // Totals for the scorecard and the end-of-round summary.
+  function roundStats(course, scores) {
+    const r = { holes: 0, strokes: 0, par: 0, putts: 0, birdies: 0, pars: 0, bogeys: 0, doubles: 0, complete: false };
+    for (const h of course.holes) {
+      const s = scores[h.number];
+      if (!s || !s.strokes) continue;
+      r.holes++; r.strokes += s.strokes; r.par += h.par || 0; r.putts += s.putts || 0;
+      const d = s.strokes - (h.par || s.strokes);
+      if (d < 0) r.birdies++; else if (d === 0) r.pars++; else if (d === 1) r.bogeys++; else r.doubles++;
+    }
+    r.toPar = r.strokes - r.par;
+    r.complete = r.holes === course.holes.length;
+    return r;
+  }
+  const toParText = n => (n === 0 ? 'E' : n > 0 ? '+' + n : String(n));
+  const scoreName = (strokes, par) => {
+    const d = strokes - par;
+    return d <= -3 ? 'Albatross' : d === -2 ? 'Eagle' : d === -1 ? 'Birdie' : d === 0 ? 'Par' : d === 1 ? 'Bogey' : d === 2 ? 'Double' : d === 3 ? 'Triple' : '+' + d;
+  };
+
   const fmt = (m, unit) => (m == null || !isFinite(m) || m < 0 ? '—' : String(Math.round(unit === 'm' ? m : m / YD)));
 
   root.RF = {
     YD, distance, bearing, destination, projection, centroid, contains, interiorPoint, makeGreen,
     greenDistances, hazardDistances, hazardIsNear, courseFromPack, assignGreen, clearGreen, recordTee,
     exportSetup, applySetup, tracker, initialHole, holeOf, teeOf, lengthOf, bearingOf, fmt, mean,
+    DEFAULT_BAG, clubFor, smoothFix, roundStats, toParText, scoreName,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

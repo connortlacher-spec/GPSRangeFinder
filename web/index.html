@@ -82,6 +82,7 @@ header{background:var(--head);color:#fff;padding:calc(env(safe-area-inset-top) +
 #side .acts{display:flex;gap:6px;flex-wrap:wrap}
 #side .acts button{background:var(--bg);border:1px solid var(--line);padding:0 12px;font-size:15px;font-weight:600;min-height:40px}
 #side .acts .pri{background:var(--accent);color:#14281a;border-color:var(--accent)}
+#side .undo{min-height:30px;min-width:0;padding:0 8px;margin-left:4px;font-size:13px;font-weight:600;background:var(--bg);border:1px solid var(--line);border-radius:8px;vertical-align:middle}
 #side .warn{color:var(--warn);font-weight:600;font-size:15px}
 .hz{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
 #bar{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(0,1fr) 52px 52px;gap:8px;margin-top:10px}
@@ -107,6 +108,20 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .menu h2 button{display:inline-flex;width:auto;border:0;border-radius:12px;padding:0 14px;min-height:44px}
 .menu select{font:inherit;font-size:16px;color:inherit;background:var(--chip);border:0;border-radius:10px;padding:8px 10px;min-height:40px}
 .menu .sel{display:flex;justify-content:space-between;align-items:center;min-height:52px;border-bottom:1px solid var(--line);padding:0 4px}
+#qs{position:absolute;left:8px;right:8px;bottom:8px;margin:0 auto;max-width:480px;background:var(--bg);color:var(--ink);border-radius:16px;padding:8px 8px 8px 12px;box-shadow:0 6px 22px rgba(0,0,0,.4)}
+#qs .top{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:15px}
+#qs .top button{min-height:36px;min-width:44px;color:var(--mute);font-size:22px;line-height:1}
+#mapWrap.qs #viewBtn{bottom:126px}#mapWrap.qs #attr{bottom:122px}#mapWrap.toasting #hint{visibility:hidden}
+.chips{display:flex;gap:6px;margin-top:4px}
+.chips button{flex:1;background:var(--chip);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 2px;min-height:54px;line-height:1.05}
+.chips button b{font:700 26px/1 var(--num)}.chips button small{font-size:11px;color:var(--mute);font-weight:600;margin-top:2px;white-space:nowrap}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:#14281a}.chips button.on small{color:#14281a}
+.card th button{min-height:32px;min-width:28px;width:100%;padding:0;font-weight:600;color:var(--mute);border-radius:8px}
+.card .cur button{color:var(--ink)}
+.sum{background:var(--chip);border-radius:14px;padding:12px 14px;margin:0 0 12px}
+.sum b.big{font:700 40px/1 var(--num)}.sum p{margin:4px 0 0;font-size:15px}
+.bag{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:6px 10px;align-items:center;margin:6px 0 4px}
+.bag input{font:inherit;font-size:18px;color:inherit;background:var(--chip);border:0;border-radius:10px;padding:8px 10px;min-height:44px;width:100%;text-align:right;-webkit-user-select:text;user-select:text}
 textarea{width:100%;height:160px;font:13px ui-monospace,monospace;background:var(--chip);color:inherit;border:0;border-radius:10px;padding:10px;-webkit-user-select:text;user-select:text}
 @media (max-width:419px){
   #bar{grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 44px 44px;gap:6px}#bar button{font-size:15px;padding:0 4px}
@@ -142,6 +157,7 @@ textarea{width:100%;height:160px;font:13px ui-monospace,monospace;background:var
     </svg>
     <div id="hint" class="hide"></div>
     <button id="viewBtn">Green view</button>
+    <div id="qs" class="hide" role="region" aria-label="Quick score"></div>
     <div id="toast" class="hide" role="status" aria-live="polite"></div>
     <div id="attr"></div>
   </div>
@@ -192,7 +208,7 @@ const store = {
 const S = {
   packs: {}, course: null, pack: null, hole: 1, view: 'hole', target: null, changingGreen: false,
   player: null, source: null, gpsErr: null, watch: null, satOK: null, M: null, P: null,
-  settings: Object.assign({ unit: 'yd', sat: true, tee: 0 }, store.get('settings', {})),
+  settings: Object.assign({ unit: 'yd', sat: true, tee: 0, bright: true, awake: true, clubs: true, bag: null }, store.get('settings', {})),
   round: null, tracker: RF.tracker(), toastT: 0,
 };
 const saveSettings = () => store.set('settings', S.settings);
@@ -200,12 +216,18 @@ const saveRound = () => S.round && store.set('round', S.round);
 const unitLabel = () => (S.settings.unit === 'm' ? 'm' : 'yd');
 const f = m => RF.fmt(m, S.settings.unit);
 const hole = () => RF.holeOf(S.course, S.hole);
+const bag = () => S.settings.bag || RF.DEFAULT_BAG;
+const club = m => (S.settings.clubs ? RF.clubFor(m, bag()) : null);
+// Bright display: the light palette reads best in sunshine, so it is the default whatever the phone's setting.
+function applyTheme() { if (S.settings.bright) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme; }
+applyTheme();
 
 function toast(msg) {
   const t = $('toast');
   t.textContent = msg; t.classList.remove('hide'); t.style.opacity = 1;
+  $('mapWrap').classList.add('toasting');
   clearTimeout(S.toastT);
-  S.toastT = setTimeout(() => { t.style.opacity = 0; setTimeout(() => t.classList.add('hide'), 260); }, 2400);
+  S.toastT = setTimeout(() => { t.style.opacity = 0; setTimeout(() => { t.classList.add('hide'); $('mapWrap').classList.remove('toasting'); }, 260); }, 2400);
 }
 
 // ---------- satellite probe (works on a real host; blocked inside sandboxed previews) ----------
@@ -295,8 +317,10 @@ function onFix(pos) {
   if (S.source === 'test') return;
   const c = pos.coords, age = Date.now() - pos.timestamp;
   if (!(c.accuracy < 500) || age > 15000) return;
-  const first = !S.player;
-  S.player = { latitude: c.latitude, longitude: c.longitude, acc: c.accuracy, ts: Date.now() };
+  const first = !S.player, now = Date.now();
+  S.player = RF.smoothFix(S.source === 'gps' ? S.player : null, { latitude: c.latitude, longitude: c.longitude, acc: c.accuracy, ts: now }, now);
+  // Walked to the spot you measured: it has done its job.
+  if (S.target && !S.changingGreen && RF.distance(S.player, S.target) <= Math.max(15, Math.min(c.accuracy, 25))) S.target = null;
   S.source = 'gps'; S.gpsErr = null;
   if (first) fitView();
   if (c.accuracy <= 25) autoAdvance();
@@ -338,6 +362,7 @@ setInterval(() => {
 // ---------- wake lock ----------
 let lock = null;
 async function keepAwake() {
+  if (!S.settings.awake) { if (lock) { try { lock.release(); } catch {} lock = null; } return; }
   try { if ('wakeLock' in navigator && document.visibilityState === 'visible' && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch {}
 }
 document.addEventListener('visibilitychange', () => {
@@ -347,14 +372,47 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- holes ----------
 function goHole(n, manual) {
-  const holes = S.course.holes;
+  const holes = S.course.holes, from = S.hole;
   n = Math.max(holes[0].number, Math.min(holes.at(-1).number, n));
+  if (n === from + 1 && playedUnscored(from)) S.qs = from;
   if (manual) S.tracker.manual(Date.now());
   S.hole = n; S.round.hole = n; S.target = null; S.changingGreen = false; S.view = 'hole'; S.suggest = null;
   if (S.source === 'test') placeAtTee();
   saveRound();
   fitView();
   render();
+  renderQS();
+}
+// You played a hole if you marked a shot on it or stood near its green; then leaving it asks for the score.
+function playedUnscored(n) {
+  const sc = S.round.scores[n];
+  if (sc && sc.strokes) return false;
+  if (S.round.shots.some(x => x.hole === n)) return true;
+  const g = RF.holeOf(S.course, n).green;
+  return !!(S.player && g && RF.distance(S.player, g.center) <= 150);
+}
+function renderQS() {
+  const n = S.qs, el = $('qs'), h = n && RF.holeOf(S.course, n);
+  const on = !!h && !(S.round.scores[n] && S.round.scores[n].strokes);
+  el.classList.toggle('hide', !on); $('mapWrap').classList.toggle('qs', on);
+  if (!on) { S.qs = null; return; }
+  const par = h.par || 4, opts = [par - 1, par, par + 1, par + 2].filter(v => v >= 1);
+  el.innerHTML = `<div class="top"><span>Hole ${n} · Par ${esc(h.par ?? '—')} — your score?</span><button data-q="x" aria-label="Not now">×</button></div>
+    <div class="chips">${opts.map(v => `<button data-q="${v}"><b>${v}</b><small>${RF.scoreName(v, par)}</small></button>`).join('')}<button data-q="more" aria-label="Other score"><b>…</b><small>Other</small></button></div>`;
+}
+$('qs').addEventListener('click', e => {
+  const b = e.target.closest('[data-q]'); if (!b) return;
+  const n = S.qs, k = b.dataset.q;
+  S.qs = null; renderQS();
+  if (k === 'x') return;
+  if (k === 'more') { S.scoreHole = n; renderScore(); $('scoreDlg').showModal(); return; }
+  score(n).strokes = +k; saveRound(); toast(`Hole ${n}: ${k}`); render();
+  maybeSummary();
+});
+function maybeSummary() {
+  if (!RF.roundStats(S.course, S.round.scores).complete || S.round.summaryShown) return;
+  S.round.summaryShown = true; saveRound();
+  S.scoreHole = null; renderScore(); $('scoreDlg').showModal();
 }
 $('prev').onclick = () => goHole(S.hole - 1, true);
 $('next').onclick = () => goHole(S.hole + 1, true);
@@ -578,7 +636,8 @@ function renderSide(h, g, P, gd) {
     if (!g || S.changingGreen) acts.push('<button class="pri" data-act="setGreen">Set as green</button>');
     if (test) acts.push('<button data-act="moveHere">Move me here</button>');
     acts.push('<button data-act="clearTarget">Clear</button>');
-    html = `<div class="row"><span>${o && !o.you ? 'Tee to target' : 'To target'}</span><b>${f(toT)}</b></div>` +
+    const ct = toT != null && club(toT);
+    html = `<div class="row"><span>${o && !o.you ? 'Tee to target' : 'To target'}</span><span>${ct ? `<span class="rc">${esc(ct)} </span>` : ''}<b>${f(toT)}</b></span></div>` +
       (tG != null && !S.changingGreen ? `<div class="row"><span>To green</span><b>${f(tG)}</b></div>` : '') +
       `<div class="acts">${acts.join('')}</div>`;
   } else if (!P) {
@@ -592,10 +651,12 @@ function renderSide(h, g, P, gd) {
     const parts = [];
     if (P.acc > 30) parts.push(`<span class="warn">Weak GPS (±${f(P.acc)} ${u})</span>`);
     const os = openShot(), ls = lastShot();
-    if (os) parts.push(`<div class="row"><span>Shot ${S.round.shots.filter(s => s.hole === S.hole).length}</span><b>${f(RF.distance(os.a, P))}</b></div>`);
+    if (os) parts.push(`<div class="row"><span>Shot ${S.round.shots.filter(s => s.hole === S.hole).length} <button class="undo" data-act="undo" aria-label="Undo last shot">Undo</button></span><b>${f(RF.distance(os.a, P))}</b></div>`);
     else if (ls) parts.push(`<div class="row"><span>Last shot</span><b>${f(RF.distance(ls.a, ls.b))}</b></div>`);
     const o = mapOrigin(h, g), from = o ? o.at : P;
-    const hz = RF.hazardDistances(from, g.center, h.hazards).slice(0, os || ls ? 2 : 3);
+    const cc = o && o.you && gd && club(gd.center);
+    if (cc) parts.push(`<div class="row club"><span>Club to ${pinOf(h.number) ? 'pin' : 'centre'}</span><b>${esc(cc)}</b></div>`);
+    const hz = RF.hazardDistances(from, g.center, h.hazards).slice(0, Math.max(1, 3 - (os || ls ? 1 : 0) - (cc ? 1 : 0)));
     for (const x of hz) {
       const col = x.hazard.kind === 'water' ? 'var(--water)' : '#d8c27a';
       const name = (x.hazard.kind === 'water' ? 'Water' : 'Bunker') + (x.side === 'C' ? '' : x.side === 'L' ? ' L' : ' R');
@@ -613,6 +674,7 @@ $('side').addEventListener('click', e => {
   if (!a) return;
   const act = a.dataset.act;
   if (act === 'clearTarget') S.target = null;
+  if (act === 'undo') return undoShot();
   if (act === 'moveHere') { S.player = { latitude: S.target.latitude, longitude: S.target.longitude, acc: 0 }; S.target = null; autoAdvance(); }
   if (act === 'test') enterTestMode(false);
   if (act === 'useGreen' && S.suggest) {
@@ -775,42 +837,72 @@ $('shotBtn').onclick = () => {
   if (!onHole.length && RF.recordTee(S.course, S.hole, here)) { saveSetup(); toast(`Tee saved for hole ${S.hole}`); fitView(); }
   const os = openShot();
   if (os) { os.b = here; toast(`Shot: ${f(RF.distance(os.a, here))} ${unitLabel()}`); }
-  S.round.shots.push({ hole: S.hole, a: here, b: null });
+  S.round.shots.push({ hole: S.hole, a: here, b: null, tee: !onHole.length && !!RF.teeOf(hole()) });
   saveRound(); render();
 };
+function undoShot() {
+  const shots = S.round.shots, i = shots.findLastIndex(x => x.hole === S.hole);
+  if (i < 0) return;
+  shots.splice(i, 1);
+  const prev = shots.findLast(x => x.hole === S.hole);
+  if (prev) prev.b = null;          // that shot is open again
+  saveRound(); toast('Shot removed'); render();
+}
 
 // ---------- scorecard ----------
 function score(n) { return S.round.scores[n] || (S.round.scores[n] = { strokes: 0, putts: 0 }); }
 function renderScore() {
-  const h = hole(), sc = score(h.number);
-  const tot = S.course.holes.reduce((a, x) => {
-    const s = S.round.scores[x.number];
-    if (s && s.strokes) { a.st += s.strokes; a.par += x.par || 0; }
-    return a;
-  }, { st: 0, par: 0 });
-  const tp = tot.st ? tot.st - tot.par : 0;
-  const nine = hs => `<table class="card"><tr><th>Hole</th>${hs.map(x => `<th class="${x.number === S.hole ? 'cur' : ''}">${x.number}</th>`).join('')}</tr>
-    <tr><td>Par</td>${hs.map(x => `<td class="${x.number === S.hole ? 'cur' : ''}">${x.par ?? ''}</td>`).join('')}</tr>
-    <tr><td>Score</td>${hs.map(x => { const s = S.round.scores[x.number], v = s && s.strokes; const c = !v ? '' : v < x.par ? 'u' : v > x.par ? 'o' : ''; return `<td class="${c} ${x.number === S.hole ? 'cur' : ''}">${v || ''}</td>`; }).join('')}</tr></table>`;
-  $('scoreSheet').innerHTML = `<h2>Hole ${h.number} · Par ${h.par ?? '—'} <button data-s="close">Done</button></h2>
+  const n = S.scoreHole || S.hole, h = RF.holeOf(S.course, n), sc = score(n), par = h.par || 4;
+  const st = RF.roundStats(S.course, S.round.scores);
+  const cell = (x, inner, cls = '') => `<td class="${cls} ${x.number === n ? 'cur' : ''}">${inner}</td>`;
+  const nine = hs => !hs.length ? '' : `<table class="card"><tr><th>Hole</th>${hs.map(x => `<th class="${x.number === n ? 'cur' : ''}"><button data-s="pick" data-n="${x.number}" aria-label="Hole ${x.number}">${x.number}</button></th>`).join('')}</tr>
+    <tr><td>Par</td>${hs.map(x => cell(x, x.par ?? '')).join('')}</tr>
+    <tr><td>Score</td>${hs.map(x => { const s = S.round.scores[x.number], v = s && s.strokes; return cell(x, v || '', !v ? '' : v < x.par ? 'u' : v > x.par ? 'o' : ''); }).join('')}</tr>
+    <tr><td>Putts</td>${hs.map(x => { const s = S.round.scores[x.number]; return cell(x, s && s.strokes ? s.putts : ''); }).join('')}</tr></table>`;
+  const opts = [par - 1, par, par + 1, par + 2, par + 3].filter(v => v >= 1);
+  const summary = st.complete ? `<div class="sum" id="summary"><span style="font-weight:600;color:var(--mute)">Round complete</span><br><b class="big">${st.strokes}</b> <b>${RF.toParText(st.toPar)}</b>
+    <p>${st.putts} putts · ${[st.birdies && `${st.birdies} birdie${st.birdies > 1 ? 's' : ''} or better`, `${st.pars} par${st.pars === 1 ? '' : 's'}`, st.bogeys && `${st.bogeys} bogey${st.bogeys > 1 ? 's' : ''}`, st.doubles && `${st.doubles} double+`].filter(Boolean).join(' · ')}</p></div>` : '';
+  $('scoreSheet').innerHTML = `<h2>Hole ${h.number} · Par ${h.par ?? '—'} <button data-s="close">Done</button></h2>${summary}
+    <div class="chips" aria-label="Quick score">${opts.map(v => `<button data-s="set" data-v="${v}" class="${sc.strokes === v ? 'on' : ''}"><b>${v}</b><small>${RF.scoreName(v, par)}</small></button>`).join('')}</div>
     <div class="step"><span>Strokes</span><span style="display:flex;gap:12px;align-items:center"><button data-s="st-" aria-label="Fewer strokes">−</button><span class="v">${sc.strokes || '–'}</span><button data-s="st+" aria-label="More strokes">+</button></span></div>
     <div class="step"><span>Putts</span><span style="display:flex;gap:12px;align-items:center"><button data-s="pu-" aria-label="Fewer putts">−</button><span class="v">${sc.putts}</span><button data-s="pu+" aria-label="More putts">+</button></span></div>
-    <p style="margin:14px 0 0;font-size:18px"><b class="num" style="font-size:30px">${tot.st || '–'}</b> total · <b>${tot.st ? (tp === 0 ? 'E' : tp > 0 ? '+' + tp : tp) : '–'}</b> to par</p>
+    ${n !== S.hole ? `<button data-s="go" style="margin-top:10px;width:100%;background:var(--chip);font-weight:600">Go to hole ${n} on the map</button>` : ''}
+    <p style="margin:14px 0 0;font-size:18px"><b class="num" style="font-size:30px">${st.strokes || '–'}</b> total · <b>${st.strokes ? RF.toParText(st.toPar) : '–'}</b> to par${st.putts ? ` · ${st.putts} putts` : ''}</p>
     ${nine(S.course.holes.slice(0, 9))}${nine(S.course.holes.slice(9))}`;
 }
-$('scoreBtn').onclick = $('holeBtn').onclick = () => { renderScore(); $('scoreDlg').showModal(); };
+$('scoreBtn').onclick = $('holeBtn').onclick = () => { S.scoreHole = null; renderScore(); $('scoreDlg').showModal(); };
 $('scoreSheet').addEventListener('click', e => {
   const b = e.target.closest('[data-s]'); if (!b) return;
-  const k = b.dataset.s, h = hole(), sc = score(h.number);
+  const k = b.dataset.s, n = S.scoreHole || S.hole, h = RF.holeOf(S.course, n), sc = score(n);
   if (k === 'close') return $('scoreDlg').close();
+  if (k === 'pick') { S.scoreHole = +b.dataset.n; return renderScore(); }
+  if (k === 'go') { $('scoreDlg').close(); S.scoreHole = null; return goHole(n, true); }
+  if (k === 'set') sc.strokes = +b.dataset.v;
   if (k === 'st+') sc.strokes = sc.strokes ? Math.min(15, sc.strokes + 1) : (h.par || 4);
   if (k === 'st-') sc.strokes = sc.strokes ? Math.max(1, sc.strokes - 1) : Math.max(1, (h.par || 4) - 1);
   if (k === 'pu+') sc.putts = Math.min(sc.strokes || 10, sc.putts + 1);
   if (k === 'pu-') sc.putts = Math.max(0, sc.putts - 1);
+  if (sc.strokes && sc.putts > sc.strokes) sc.putts = sc.strokes;
+  if (S.qs === n) { S.qs = null; renderQS(); }
   saveRound(); renderScore(); render();
+  if (RF.roundStats(S.course, S.round.scores).complete) S.round.summaryShown = true, saveRound();
 });
+$('scoreDlg').addEventListener('close', () => { S.scoreHole = null; });
+$('menuDlg').addEventListener('close', () => { if ($('menuSheet').querySelector('[data-club]')) { readBag(); render(); } });
 
 // ---------- menu ----------
+function renderBag() {
+  const u = unitLabel(), conv = yd => Math.round(S.settings.unit === 'm' ? yd * RF.YD : yd);
+  $('menuSheet').innerHTML = `<h2>My bag <button data-m="bagDone">Done</button></h2>
+    <p style="margin:0 0 6px;color:var(--mute);font-size:15px">How far you carry each club, in ${u === 'm' ? 'meters' : 'yards'}. Leave a club empty if it’s not in your bag.</p>
+    <div class="bag">${RF.DEFAULT_BAG.map(c => { const mine = bag().find(x => x.name === c.name); return `<label for="bag-${esc(c.name)}">${esc(c.name)}</label><input id="bag-${esc(c.name)}" data-club="${esc(c.name)}" type="number" inputmode="numeric" min="0" max="400" value="${mine && mine.yd ? conv(mine.yd) : ''}">`; }).join('')}</div>
+    <button data-m="bagReset">Reset to typical distances <span></span></button>`;
+}
+function readBag() {
+  const toYd = v => (S.settings.unit === 'm' ? v / RF.YD : v);
+  S.settings.bag = [...$('menuSheet').querySelectorAll('[data-club]')].map(i => ({ name: i.dataset.club, yd: +i.value > 0 ? Math.round(toYd(+i.value)) : 0 }));
+  saveSettings();
+}
 function renderMenu() {
   const h = hole(), test = S.source === 'test';
   const tees = S.course.teeNames.map((n, i) => `<option value="${i}" ${i === S.settings.tee ? 'selected' : ''}>${esc(n)}</option>`).join('');
@@ -818,6 +910,10 @@ function renderMenu() {
     <div class="sel"><span>Units</span><select id="selUnit"><option value="yd" ${S.settings.unit === 'yd' ? 'selected' : ''}>Yards</option><option value="m" ${S.settings.unit === 'm' ? 'selected' : ''}>Meters</option></select></div>
     ${tees ? `<div class="sel"><span>Tees</span><select id="selTee">${tees}</select></div>` : ''}
     <button data-m="sat" ${S.satOK ? '' : 'disabled'}>Satellite imagery <span>${S.satOK === false ? 'Unavailable here' : S.settings.sat ? 'On' : 'Off'}</span></button>
+    <button data-m="bright">Bright display <span>${S.settings.bright ? 'On · best in sunshine' : 'Off · follows your phone'}</span></button>
+    <button data-m="awake">Keep screen on <span>${S.settings.awake ? 'On · uses more battery' : 'Off'}</span></button>
+    <button data-m="clubs">Club tips <span>${S.settings.clubs ? 'On' : 'Off'}</span></button>
+    ${S.settings.clubs ? `<button data-m="bag">My bag <span>Your distance for each club</span></button>` : ''}
     <button data-m="green">${h.green ? 'Change this hole’s green' : 'Set this hole’s green'} <span>Hole ${h.number}</span></button>
     ${pinOf(h.number) ? `<button data-m="resetPin">Reset pin to centre <span>Hole ${h.number}</span></button>` : ''}
     ${h.green ? `<button data-m="clearGreen">Clear this hole’s green <span>Hole ${h.number}</span></button>` : ''}
@@ -829,6 +925,7 @@ function renderMenu() {
 }
 $('menuBtn').onclick = () => { renderMenu(); $('menuDlg').showModal(); };
 $('menuSheet').addEventListener('change', e => {
+  if (e.target.dataset.club) return readBag();
   if (e.target.id === 'selUnit') S.settings.unit = e.target.value;
   if (e.target.id === 'selTee') S.settings.tee = +e.target.value;
   saveSettings(); render();
@@ -839,6 +936,12 @@ $('menuSheet').addEventListener('click', e => {
   if (k === 'close') return dlg.close();
   if (k === 'end' && !b.dataset.sure) { b.dataset.sure = 1; b.firstChild.textContent = 'Tap again to end the round '; return; }
   if (k === 'sat') { S.settings.sat = !S.settings.sat; saveSettings(); drawWorld(); drawTiles(); renderMenu(); return; }
+  if (k === 'bright') { S.settings.bright = !S.settings.bright; saveSettings(); applyTheme(); renderMenu(); return; }
+  if (k === 'awake') { S.settings.awake = !S.settings.awake; saveSettings(); keepAwake(); renderMenu(); return; }
+  if (k === 'clubs') { S.settings.clubs = !S.settings.clubs; saveSettings(); renderMenu(); render(); return; }
+  if (k === 'bag') return renderBag();
+  if (k === 'bagReset') { S.settings.bag = null; saveSettings(); return renderBag(); }
+  if (k === 'bagDone') { readBag(); renderMenu(); render(); return; }
   dlg.close();
   if (k === 'green') { S.changingGreen = true; S.view = 'hole'; S.target = null; toast('Tap the green on the map'); fitView(); }
   if (k === 'resetPin') { delete S.round.pins[S.hole]; saveRound(); }

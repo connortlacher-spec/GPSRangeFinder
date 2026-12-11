@@ -126,6 +126,16 @@ test('recordTee refuses a point on the green', () => {
   assert.equal(RF.recordTee(c, 3, RF.destination(spare.center, 0, 10)), false);
 });
 
+test('recordTee refuses a point away from the hole or off the course', () => {
+  const c = RF.courseFromPack(pack('esplanade-at-azario'));
+  const spare = c.spareGreens[0];
+  RF.assignGreen(c, 3, spare.center);
+  assert.equal(RF.recordTee(c, 3, RF.destination(spare.center, 0, 900)), false, 'too far from its green');
+  const noGreen = c.holes.find(h => !h.green && !h.teeBoxes.length);
+  if (noGreen) assert.equal(RF.recordTee(c, noGreen.number, RF.destination(c.holes[0].path[0] || spare.center, 0, 8000)), false, 'off the course');
+  assert.equal(RF.recordTee(c, 3, RF.destination(spare.center, 180, 300)), true);
+});
+
 test('reassigning a mapped green returns the old one to the pool', () => {
   const c = RF.courseFromPack(pack('esplanade-at-azario'));
   const old = RF.holeOf(c, 1).green.id;
@@ -182,4 +192,35 @@ test('Calusa pack loads with a full card and no geometry', () => {
   assert.equal(c.holes.length, 18);
   assert.equal(c.holes.reduce((s, h) => s + h.par, 0), 72);
   assert.ok(c.holes.every(h => !h.green));
+});
+
+test('club tips pick the club that carries the distance', () => {
+  const yd = v => v * RF.YD;
+  assert.equal(RF.clubFor(yd(152), RF.DEFAULT_BAG), '7 iron');
+  assert.equal(RF.clubFor(yd(158), RF.DEFAULT_BAG), '7 iron', 'a few yards of slack before clubbing up');
+  assert.equal(RF.clubFor(yd(162), RF.DEFAULT_BAG), '6 iron');
+  assert.equal(RF.clubFor(yd(240), RF.DEFAULT_BAG), 'Driver');
+  assert.equal(RF.clubFor(yd(300), RF.DEFAULT_BAG), null, 'out of reach');
+  assert.equal(RF.clubFor(yd(20), RF.DEFAULT_BAG), null, 'chip or putt');
+  assert.equal(RF.clubFor(yd(150), [{ name: '8 iron', yd: 150 }, { name: '9 iron', yd: 0 }]), '8 iron');
+});
+
+test('GPS smoothing steadies jitter but follows real movement', () => {
+  const a = { latitude: 27.46, longitude: -82.38, acc: 5, ts: 1000 };
+  const jitter = { ...RF.destination(a, 90, 3), acc: 5, ts: 2000 };
+  const s1 = RF.smoothFix(a, jitter, 2000);
+  assert.ok(RF.distance(a, s1) < 3 && RF.distance(a, s1) > 0.5, 'jitter is damped');
+  const walk = { ...RF.destination(a, 90, 30), acc: 5, ts: 3000 };
+  assert.ok(RF.distance(RF.smoothFix(a, walk, 3000), walk) < 0.01, 'a real move jumps');
+  assert.equal(RF.smoothFix(null, walk, 3000), walk);
+  assert.equal(RF.smoothFix(a, jitter, 20000), jitter, 'stale position is replaced');
+});
+
+test('round stats total the card', () => {
+  const course = { holes: [{ number: 1, par: 4 }, { number: 2, par: 3 }, { number: 3, par: 5 }] };
+  const st = RF.roundStats(course, { 1: { strokes: 3, putts: 1 }, 2: { strokes: 3, putts: 2 }, 3: { strokes: 7, putts: 2 } });
+  assert.deepEqual([st.strokes, st.toPar, st.putts, st.birdies, st.pars, st.doubles, st.complete], [13, 1, 5, 1, 1, 1, true]);
+  assert.equal(RF.roundStats(course, { 1: { strokes: 4, putts: 2 } }).complete, false);
+  assert.equal(RF.toParText(0), 'E'); assert.equal(RF.toParText(3), '+3');
+  assert.equal(RF.scoreName(3, 4), 'Birdie'); assert.equal(RF.scoreName(6, 4), 'Double');
 });

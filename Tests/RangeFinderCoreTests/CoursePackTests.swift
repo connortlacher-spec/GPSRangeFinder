@@ -108,6 +108,7 @@ final class CoursePackTests: XCTestCase {
         course.assignGreen(hole: 3, at: spare.center)
         let tee = Geo.destination(from: spare.center, bearing: 200, meters: 330)
         XCTAssertFalse(course.recordTee(hole: 3, at: spare.center), "a 'tee' on the green is ignored")
+        XCTAssertFalse(course.recordTee(hole: 3, at: Geo.destination(from: spare.center, bearing: 200, meters: 900)), "a 'tee' far from the hole is ignored")
         XCTAssertTrue(course.recordTee(hole: 3, at: tee))
         XCTAssertFalse(course.recordTee(hole: 3, at: Geo.destination(from: tee, bearing: 0, meters: 50)), "first tee wins")
         let hole = try XCTUnwrap(course.hole(3))

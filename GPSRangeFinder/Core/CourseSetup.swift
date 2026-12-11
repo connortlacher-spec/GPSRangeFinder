@@ -119,6 +119,13 @@ extension Course {
               holes[i].teeBoxes?.isEmpty ?? true else { return false }
         // Ignore a "tee" recorded on the green itself (e.g. marking a putt first).
         if let g = holes[i].greenCenter, Geo.distance(p, g) < 60 { return false }
+        // Nor one marked away from the hole (car park, at home): a tee is within 650 m of its green,
+        // and a hole with no green yet must at least be on the course.
+        if let g = holes[i].greenCenter, Geo.distance(p, g) > 650 { return false }
+        if holes[i].greenCenter == nil {
+            let centers = (spareGreens ?? []).compactMap(\.center) + holes.compactMap(\.greenCenter)
+            guard centers.contains(where: { Geo.distance(p, $0) <= 700 }) else { return false }
+        }
         holes[i].teeBoxes = [p]
         holes[i].rebuildGeometry(hazardPool: hazardPool ?? [])
         return true

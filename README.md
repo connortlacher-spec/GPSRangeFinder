@@ -39,7 +39,7 @@ golf course to try it out.
 The same rangefinder as a web page, for testing on the course from Safari with no Xcode build:
 live GPS, front/center/back, tap-to-measure, hazards (reach / carry), set-a-green, mark shot,
 scorecard, yards/meters, tee sets, and auto-advance to the next tee. The distance math in
-`web/core.js` is a port of `GPSRangeFinder/Core`; `node --test web/test/*.test.js` runs 15 tests
+`web/core.js` is a port of `GPSRangeFinder/Core`; `node --test web/test/*.test.js` runs 20 tests
 against the real course packs.
 `node web/test/mobile.e2e.js` drives the page in WebKit (Safari's engine) at iPhone SE, 15
 and 15 Pro Max sizes with touch input: layout, tap-to-measure, swipe, units, scorecard, mark
@@ -56,6 +56,16 @@ shot, auto-advance, resume after reload, test mode and dark mode. CI runs both.
 - **Hole changes by itself** when you reach the next tee, or when you walk off a green you were
   on (so it works on holes whose tee isn't mapped). Standing on an unassigned green offers it as
   this hole's green with one tap.
+- **Scoring:** when you leave a hole you played, a strip asks for its score (Birdie / Par /
+  Bogey / Double, one tap; *Other* opens the card). In the scorecard, tap a hole number to edit
+  or jump to it; the card shows putts and, once all 18 are in, a round summary.
+- **Club tips:** the side panel suggests a club for the centre (or pin, or target). Menu → *My
+  bag* sets your own carry for each club; *Club tips* turns them off.
+- **Mark shot** measures as you walk; *Undo* removes a mis-tap. The tee is only recorded when
+  you're on the hole, and the target clears when you reach it. GPS is smoothed so the numbers
+  don't flicker while you stand still.
+- **Bright display** (menu, on by default) keeps the light, high-contrast look in sunshine even
+  when the phone is in dark mode. *Keep screen on* can be turned off to save battery.
 - **Test mode:** menu → *Test mode* (automatic when location is blocked): tap the map, then
   *Move me here* to put yourself anywhere on the course.
 - Satellite imagery (Esri World Imagery, attributed on the map) shows on a real host; where
