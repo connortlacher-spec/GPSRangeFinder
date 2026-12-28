@@ -1,9 +1,10 @@
 // Offline support: app shell cached on install; satellite tiles cached as they are seen.
-const VERSION = 'rf-v1';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'geo.js', 'manifest.webmanifest',
-  'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/leaflet-rotate.js',
+// App files are fetched network-first, so a new version arrives as soon as there is signal.
+const VERSION = 'rf-v2';
+const SHELL = ['./', 'index.html', 'core.js', 'manifest.webmanifest',
+  'fonts/barlow-sc-500.woff2', 'fonts/barlow-sc-600.woff2', 'fonts/barlow-sc-700.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
-  'courses/index.json', 'courses/esplanade-at-azario.json', 'courses/calusa-country-club.json'];
+  'courses/coursepack-esplanade-at-azario.json', 'courses/coursepack-calusa-country-club.json'];
 const TILES = 'rf-tiles';
 const MAX_TILES = 6000;
 
